@@ -1,42 +1,32 @@
-from domain.entities import Ambulancia, Emergencia
-from application.despacho_service import DespachoService
-from adapters.memoria_repositorio import MemoriaRepositorioAdapter
-from adapters.notificadores import HospitalNotificadorAdapter, AuditoriaLogAdapter
+from application.puertos.entrada import RegistrarEmergenciaComando
+from bootstrap import construir_sistema
+from domain.errores import ErrorDominio
+from domain.value_objects import Gravedad
 
-def main():
+
+def main() -> None:
     print("=== SISTEMA SMART DISPATCH (ARQUITECTURA HEXAGONAL) ===\n")
-
-    # 1. Configurar Adaptadores de Salida
-    flota_inicial = [
-        Ambulancia(id="AMB-01", tipo="BASICA", distancia_base_km=2.0),
-        Ambulancia(id="AMB-02", tipo="MEDICALIZADA", distancia_base_km=5.0),
-        Ambulancia(id="AMB-03", tipo="MEDICALIZADA", distancia_base_km=1.5),
-    ]
-    repo = MemoriaRepositorioAdapter(flota_inicial)
-
-    # 2. Instanciar Núcleo de Aplicación (Inyección de Dependencias)
-    servicio = DespachoService(repositorio=repo)
-    servicio.suscribir(HospitalNotificadorAdapter())
-    servicio.suscribir(AuditoriaLogAdapter())
-
-    # 3. Simular Entrada de Emergencias (Adaptador Primario / Consola)
-    e1 = Emergencia(id="EMG-101", paciente="Carlos Pérez", gravedad="ROJO", distancia_km=2.0)
-    e2 = Emergencia(id="EMG-102", paciente="Ana Gómez", gravedad="AMARILLO", distancia_km=3.0)
+    sistema = construir_sistema()
 
     print("--- Procesando Emergencia 1 (Código Rojo) ---")
-    unidad_asignada = servicio.procesar_emergencia(e1)
+    sistema.registrar_emergencia.ejecutar(
+        RegistrarEmergenciaComando("Carlos Pérez", 4.8200, -75.6900, Gravedad.ROJO)
+    )
 
     print("\n--- Procesando Emergencia 2 (Código Amarillo) ---")
-    servicio.procesar_emergencia(e2)
+    sistema.registrar_emergencia.ejecutar(
+        RegistrarEmergenciaComando("Ana Gómez", 4.8100, -75.6980, Gravedad.AMARILLO)
+    )
 
-    print("\n--- Intentando despachar unidad ya ocupada (Prueba Patrón State) ---")
+    print("\n--- Liberando una unidad ya disponible (Prueba Patrón State) ---")
     try:
-        unidad_asignada.despachar()
-    except ValueError as err:
+        sistema.liberar_ambulancia.ejecutar("AMB-02")
+    except ErrorDominio as err:
         print(f"⚠️ Validación State exitosa: {err}")
 
     print("\n--- Liberando Unidad AMB-03 ---")
-    servicio.liberar_unidad("AMB-03")
+    sistema.liberar_ambulancia.ejecutar("AMB-03")
+
 
 if __name__ == "__main__":
     main()

@@ -1,0 +1,66 @@
+"""Composition root: único lugar que conoce las clases concretas y arma todo por inyección."""
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from adapters.salida.notificacion.auditoria_log import AuditoriaLogAdapter
+from adapters.salida.notificacion.hospital_notificador import HospitalNotificadorAdapter
+from adapters.salida.persistencia.memoria.repositorio_ambulancias import (
+    RepositorioAmbulanciasMemoria,
+)
+from adapters.salida.persistencia.memoria.repositorio_emergencias import (
+    RepositorioEmergenciasMemoria,
+)
+from adapters.salida.reloj_sistema import RelojSistemaAdapter
+from application.bus_eventos import BusEventos
+from application.ciclo_ambulancia_service import CicloAmbulanciaService
+from application.despacho_service import DespachoService
+from application.puertos.entrada import LiberarAmbulanciaUseCase, RegistrarEmergenciaUseCase
+from application.registros import RegistroEstrategiasDespacho
+from datos_iniciales import flota_inicial
+from domain.errores import DatosInvalidosError
+from domain.estrategias.despacho import EstrategiaCodigoAmarillo, EstrategiaCodigoRojo
+from domain.puertos.salida import (
+    RelojPort,
+    RepositorioAmbulanciasPort,
+    RepositorioEmergenciasPort,
+)
+from domain.value_objects import Gravedad
+
+
+@dataclass
+class Sistema:
+    registrar_emergencia: RegistrarEmergenciaUseCase
+    liberar_ambulancia: LiberarAmbulanciaUseCase
+    bus: BusEventos
+
+
+def _repos_memoria() -> tuple[RepositorioAmbulanciasPort, RepositorioEmergenciasPort]:
+    return RepositorioAmbulanciasMemoria(flota_inicial()), RepositorioEmergenciasMemoria()
+
+
+_FABRICAS_PERSISTENCIA: dict[
+    str, Callable[[], tuple[RepositorioAmbulanciasPort, RepositorioEmergenciasPort]]
+] = {"memoria": _repos_memoria}  # la Fase 6 añade "sqlite"
+
+
+def construir_sistema(persistencia: str = "memoria", reloj: RelojPort | None = None) -> Sistema:
+    try:
+        fabrica = _FABRICAS_PERSISTENCIA[persistencia]
+    except KeyError:
+        raise DatosInvalidosError(f"Persistencia no soportada: {persistencia}") from None
+    ambulancias, emergencias = fabrica()
+    reloj = reloj or RelojSistemaAdapter()
+
+    estrategias = RegistroEstrategiasDespacho()
+    estrategias.registrar(Gravedad.ROJO, EstrategiaCodigoRojo())
+    estrategias.registrar(Gravedad.AMARILLO, EstrategiaCodigoAmarillo())
+
+    bus = BusEventos()
+    bus.suscribir(HospitalNotificadorAdapter())
+    bus.suscribir(AuditoriaLogAdapter())
+
+    return Sistema(
+        registrar_emergencia=DespachoService(ambulancias, emergencias, estrategias, bus, reloj),
+        liberar_ambulancia=CicloAmbulanciaService(ambulancias, bus, reloj),
+        bus=bus,
+    )
