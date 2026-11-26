@@ -3,12 +3,14 @@ from fastapi import APIRouter, Depends, Query, Response
 from adapters.entrada.api.dependencias import obtener_sistema
 from adapters.entrada.api.esquemas import (
     ErrorResponse,
-    EmergenciaResponse,
     EstadoEmergenciaApi,
-    PendienteResponse,
-    ReasignacionResponse,
     RegistrarEmergenciaRequest,
     SignosVitalesEsquema,
+)
+from adapters.entrada.api.respuestas import (
+    EmergenciaResponse,
+    PendienteResponse,
+    ReasignacionResponse,
     TriajeResponse,
 )
 from bootstrap import Sistema

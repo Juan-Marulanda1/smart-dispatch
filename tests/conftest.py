@@ -1,4 +1,4 @@
-﻿import pytest
+import pytest
 
 from adapters.salida.persistencia.memoria.repositorio_ambulancias import (
     RepositorioAmbulanciasMemoria,
