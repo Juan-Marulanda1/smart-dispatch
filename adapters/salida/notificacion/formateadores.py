@@ -10,6 +10,8 @@ from domain.eventos import (
     EmergenciaEnEspera,
     EstadoAmbulanciaCambiado,
     EventoDominio,
+    HospitalAsignado,
+    SinCapacidadHospitalaria,
     TriajeRealizado,
 )
 
@@ -61,6 +63,18 @@ def _triaje(e: TriajeRealizado) -> str:
     )
 
 
+def _hospital(e: HospitalAsignado) -> str:
+    cama = "UCI" if e.requiere_uci else "cama"
+    return f"[HOSPITAL] {e.emergencia_id} -> {e.hospital_nombre} ({cama} reservada)."
+
+
+def _sin_capacidad(e: SinCapacidadHospitalaria) -> str:
+    return (
+        f"[ALERTA] Sin capacidad hospitalaria para {e.emergencia_id} "
+        f"({e.especialidad.name}); destino por definir."
+    )
+
+
 FORMATEADORES: dict[type[EventoDominio], Callable[..., str]] = {
     AmbulanciaDespachada: _despachada,
     AmbulanciaLiberada: _liberada,
@@ -70,4 +84,6 @@ FORMATEADORES: dict[type[EventoDominio], Callable[..., str]] = {
     EmergenciaCerrada: _cerrada,
     EmergenciaCancelada: _cancelada,
     TriajeRealizado: _triaje,
+    HospitalAsignado: _hospital,
+    SinCapacidadHospitalaria: _sin_capacidad,
 }

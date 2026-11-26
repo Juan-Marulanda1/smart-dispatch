@@ -5,14 +5,17 @@ from application.bus_eventos import BusEventos
 from application.puertos.entrada import CicloAmbulanciaUseCase, ProcesarColaUseCase
 from domain.entidades.ambulancia import Ambulancia
 from domain.entidades.emergencia import Emergencia
+from domain.entidades.hospital import Hospital
+from domain.estados.estados_ambulancia import EstadoAmbulancia
 from domain.eventos import AmbulanciaLiberada, EmergenciaCerrada, EstadoAmbulanciaCambiado
 from domain.puertos.salida import (
     RelojPort,
     RepositorioAmbulanciasPort,
     RepositorioEmergenciasPort,
+    RepositorioHospitalesPort,
 )
 
-Transicion = Callable[[Ambulancia, Emergencia | None, datetime], None]
+Transicion = Callable[[Ambulancia, Emergencia | None, Hospital | None, datetime], None]
 
 
 class CicloAmbulanciaService(CicloAmbulanciaUseCase):
@@ -25,27 +28,35 @@ class CicloAmbulanciaService(CicloAmbulanciaUseCase):
         self,
         ambulancias: RepositorioAmbulanciasPort,
         emergencias: RepositorioEmergenciasPort,
+        hospitales: RepositorioHospitalesPort,
         cola: ProcesarColaUseCase,
         bus: BusEventos,
         reloj: RelojPort,
     ) -> None:
         self._ambulancias = ambulancias
         self._emergencias = emergencias
+        self._hospitales = hospitales
         self._cola = cola
         self._bus = bus
         self._reloj = reloj
 
     def registrar_llegada_a_escena(self, ambulancia_id: str) -> None:
-        self._aplicar(ambulancia_id, lambda a, e, t: a.llegar_a_escena())
+        self._aplicar(ambulancia_id, lambda a, e, h, t: a.llegar_a_escena())
 
     def iniciar_traslado(self, ambulancia_id: str) -> None:
-        self._aplicar(ambulancia_id, lambda a, e, t: a.iniciar_traslado())
+        self._aplicar(ambulancia_id, lambda a, e, h, t: a.iniciar_traslado())
 
     def registrar_llegada_a_hospital(self, ambulancia_id: str) -> None:
-        self._aplicar(ambulancia_id, lambda a, e, t: a.llegar_a_hospital(e))
+        self._aplicar(ambulancia_id, lambda a, e, h, t: a.llegar_a_hospital(e, h))
 
     def liberar(self, ambulancia_id: str) -> None:
-        ambulancia, emergencia = self._aplicar(ambulancia_id, lambda a, e, t: a.liberar(e, t))
+        ambulancia, emergencia, hospital, estado_previo = self._aplicar(
+            ambulancia_id, lambda a, e, h, t: a.liberar(e, t)
+        )
+        if hospital is not None and estado_previo.libera_cama_reservada():
+            # Atendido en sitio: el paciente nunca llegó, se devuelve la cama reservada.
+            hospital.liberar_cama(emergencia.requiere_uci)
+            self._hospitales.guardar(hospital)
         ahora = self._reloj.ahora()
         self._bus.publicar(AmbulanciaLiberada(ocurrido_en=ahora, ambulancia_id=ambulancia.id))
         if emergencia is not None:
@@ -59,26 +70,31 @@ class CicloAmbulanciaService(CicloAmbulanciaUseCase):
         self._cola.procesar_cola()
 
     def enviar_a_mantenimiento(self, ambulancia_id: str) -> None:
-        self._aplicar(ambulancia_id, lambda a, e, t: a.enviar_a_mantenimiento())
+        self._aplicar(ambulancia_id, lambda a, e, h, t: a.enviar_a_mantenimiento())
 
     def finalizar_mantenimiento(self, ambulancia_id: str) -> None:
-        self._aplicar(ambulancia_id, lambda a, e, t: a.finalizar_mantenimiento())
+        self._aplicar(ambulancia_id, lambda a, e, h, t: a.finalizar_mantenimiento())
         self._cola.procesar_cola()
 
     def _aplicar(
         self, ambulancia_id: str, transicion: Transicion
-    ) -> tuple[Ambulancia, Emergencia | None]:
-        """Carga, aplica la transición, persiste ambos agregados y publica el cambio de estado."""
+    ) -> tuple[Ambulancia, Emergencia | None, Hospital | None, EstadoAmbulancia]:
+        """Carga, aplica la transición, persiste los agregados y publica el cambio de estado."""
         ambulancia = self._ambulancias.obtener(ambulancia_id)
         emergencia = (
             self._emergencias.obtener(ambulancia.emergencia_asignada_id)
             if ambulancia.emergencia_asignada_id
             else None
         )
-        anterior = ambulancia.estado.nombre
+        hospital = (
+            self._hospitales.obtener(emergencia.hospital_destino_id)
+            if emergencia is not None and emergencia.hospital_destino_id
+            else None
+        )
+        estado_previo = ambulancia.estado
         ahora = self._reloj.ahora()
 
-        transicion(ambulancia, emergencia, ahora)
+        transicion(ambulancia, emergencia, hospital, ahora)
 
         self._ambulancias.guardar(ambulancia)
         if emergencia is not None:
@@ -87,8 +103,8 @@ class CicloAmbulanciaService(CicloAmbulanciaUseCase):
             EstadoAmbulanciaCambiado(
                 ocurrido_en=ahora,
                 ambulancia_id=ambulancia.id,
-                estado_anterior=anterior,
+                estado_anterior=estado_previo.nombre,
                 estado_nuevo=ambulancia.estado.nombre,
             )
         )
-        return ambulancia, emergencia
+        return ambulancia, emergencia, hospital, estado_previo

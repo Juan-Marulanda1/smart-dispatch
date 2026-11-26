@@ -17,6 +17,22 @@ class Gravedad(Enum):
     def prioridad(self) -> int:
         return self.value
 
+    @property
+    def requiere_uci(self) -> bool:
+        return self in _GRAVEDADES_CON_UCI
+
+
+_GRAVEDADES_CON_UCI = frozenset({Gravedad.ROJO})
+
+
+class Especialidad(Enum):
+    GENERAL = "GENERAL"
+    TRAUMA = "TRAUMA"
+    CARDIOLOGIA = "CARDIOLOGIA"
+    PEDIATRIA = "PEDIATRIA"
+    NEUROLOGIA = "NEUROLOGIA"
+    QUEMADOS = "QUEMADOS"
+
 
 class TipoAmbulancia(Enum):
     BASICA = "BASICA"

@@ -10,21 +10,29 @@ from adapters.salida.persistencia.memoria.repositorio_ambulancias import (
 from adapters.salida.persistencia.memoria.repositorio_emergencias import (
     RepositorioEmergenciasMemoria,
 )
+from adapters.salida.persistencia.memoria.repositorio_hospitales import (
+    RepositorioHospitalesMemoria,
+)
 from adapters.salida.reloj_sistema import RelojSistemaAdapter
+from application.asignador_hospital import AsignadorHospital
 from application.bus_eventos import BusEventos
 from application.ciclo_ambulancia_service import CicloAmbulanciaService
 from application.consultas_service import ConsultasService
 from application.despacho_service import DespachoService
+from application.hospital_service import HospitalService
 from application.puertos.entrada import (
     CancelarEmergenciaUseCase,
     CicloAmbulanciaUseCase,
     EvaluarTriajeUseCase,
+    LiberarCamaUseCase,
+    ListarHospitalesUseCase,
     ListarPendientesUseCase,
+    ReasignarHospitalUseCase,
     RegistrarEmergenciaUseCase,
 )
-from application.registros import RegistroEstrategiasDespacho
+from application.registros import RegistroEstrategiasDespacho, RegistroEstrategiasHospital
 from application.triaje_service import TriajeService
-from datos_iniciales import flota_inicial
+from datos_iniciales import flota_inicial, hospitales_iniciales
 from domain.errores import DatosInvalidosError
 from domain.estrategias.despacho import (
     EstrategiaCodigoAmarillo,
@@ -32,11 +40,17 @@ from domain.estrategias.despacho import (
     EstrategiaCodigoRojo,
     EstrategiaCodigoVerde,
 )
+from domain.estrategias.seleccion_hospital import (
+    HospitalMasCercanoConCama,
+    HospitalMasCercanoConUCI,
+    SinHospitalDestino,
+)
 from domain.politicas.prioridad_cola import PoliticaPrioridadCola
 from domain.puertos.salida import (
     RelojPort,
     RepositorioAmbulanciasPort,
     RepositorioEmergenciasPort,
+    RepositorioHospitalesPort,
 )
 from domain.triaje.reglas import (
     ReglaFrecuenciaCardiacaAlterada,
@@ -59,16 +73,30 @@ class Sistema:
     ciclo_ambulancia: CicloAmbulanciaUseCase
     listar_pendientes: ListarPendientesUseCase
     evaluar_triaje: EvaluarTriajeUseCase
+    reasignar_hospital: ReasignarHospitalUseCase
+    liberar_cama: LiberarCamaUseCase
+    listar_hospitales: ListarHospitalesUseCase
     bus: BusEventos
 
 
-def _repos_memoria() -> tuple[RepositorioAmbulanciasPort, RepositorioEmergenciasPort]:
-    return RepositorioAmbulanciasMemoria(flota_inicial()), RepositorioEmergenciasMemoria()
+@dataclass
+class Repositorios:
+    ambulancias: RepositorioAmbulanciasPort
+    emergencias: RepositorioEmergenciasPort
+    hospitales: RepositorioHospitalesPort
 
 
-_FABRICAS_PERSISTENCIA: dict[
-    str, Callable[[], tuple[RepositorioAmbulanciasPort, RepositorioEmergenciasPort]]
-] = {"memoria": _repos_memoria}  # la Fase 6 añade "sqlite"
+def _repos_memoria() -> Repositorios:
+    return Repositorios(
+        RepositorioAmbulanciasMemoria(flota_inicial()),
+        RepositorioEmergenciasMemoria(),
+        RepositorioHospitalesMemoria(hospitales_iniciales()),
+    )
+
+
+_FABRICAS_PERSISTENCIA: dict[str, Callable[[], Repositorios]] = {
+    "memoria": _repos_memoria,  # la Fase 6 añade "sqlite"
+}
 
 
 def construir_cadena_triaje() -> ReglaTriaje:
@@ -94,7 +122,7 @@ def construir_sistema(persistencia: str = "memoria", reloj: RelojPort | None = N
         fabrica = _FABRICAS_PERSISTENCIA[persistencia]
     except KeyError:
         raise DatosInvalidosError(f"Persistencia no soportada: {persistencia}") from None
-    ambulancias, emergencias = fabrica()
+    repos = fabrica()
     reloj = reloj or RelojSistemaAdapter()
 
     estrategias = RegistroEstrategiasDespacho()
@@ -102,21 +130,36 @@ def construir_sistema(persistencia: str = "memoria", reloj: RelojPort | None = N
     estrategias.registrar(Gravedad.AMARILLO, EstrategiaCodigoAmarillo())
     estrategias.registrar(Gravedad.VERDE, EstrategiaCodigoVerde())
     estrategias.registrar(Gravedad.NEGRO, EstrategiaCodigoNegro())
-    triaje = TriajeService(construir_cadena_triaje())
+
+    estrategias_hospital = RegistroEstrategiasHospital()
+    estrategias_hospital.registrar(Gravedad.ROJO, HospitalMasCercanoConUCI())
+    estrategias_hospital.registrar(Gravedad.AMARILLO, HospitalMasCercanoConCama())
+    estrategias_hospital.registrar(Gravedad.VERDE, HospitalMasCercanoConCama())
+    estrategias_hospital.registrar(Gravedad.NEGRO, SinHospitalDestino())
 
     bus = BusEventos()
     bus.suscribir(HospitalNotificadorAdapter())
     bus.suscribir(AuditoriaLogAdapter())
 
+    triaje = TriajeService(construir_cadena_triaje())
     politica_cola = PoliticaPrioridadCola()
+    asignador = AsignadorHospital(repos.hospitales, estrategias_hospital, bus, reloj)
     despacho = DespachoService(
-        ambulancias, emergencias, estrategias, triaje, politica_cola, bus, reloj
+        repos.ambulancias, repos.emergencias, estrategias, asignador,
+        triaje, politica_cola, bus, reloj,
     )
+    hospitales = HospitalService(repos.emergencias, repos.hospitales, asignador)
+    consultas = ConsultasService(repos.emergencias, repos.hospitales, politica_cola, reloj)
     return Sistema(
         registrar_emergencia=despacho,
         cancelar_emergencia=despacho,
-        ciclo_ambulancia=CicloAmbulanciaService(ambulancias, emergencias, despacho, bus, reloj),
-        listar_pendientes=ConsultasService(emergencias, politica_cola, reloj),
+        ciclo_ambulancia=CicloAmbulanciaService(
+            repos.ambulancias, repos.emergencias, repos.hospitales, despacho, bus, reloj
+        ),
+        listar_pendientes=consultas,
         evaluar_triaje=triaje,
+        reasignar_hospital=hospitales,
+        liberar_cama=hospitales,
+        listar_hospitales=consultas,
         bus=bus,
     )

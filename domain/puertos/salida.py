@@ -3,6 +3,7 @@ from datetime import datetime
 
 from domain.entidades.ambulancia import Ambulancia
 from domain.entidades.emergencia import Emergencia
+from domain.entidades.hospital import Hospital
 from domain.eventos import EventoDominio
 
 
@@ -57,3 +58,17 @@ class RelojPort(ABC):
 
     @abstractmethod
     def ahora(self) -> datetime: ...
+
+
+class RepositorioHospitalesPort(ABC):
+    """Puerto de salida: persistencia de hospitales."""
+
+    @abstractmethod
+    def obtener(self, id: str) -> Hospital:
+        """Lanza RecursoNoEncontradoError si no existe."""
+
+    @abstractmethod
+    def listar(self) -> list[Hospital]: ...
+
+    @abstractmethod
+    def guardar(self, hospital: Hospital) -> None: ...
