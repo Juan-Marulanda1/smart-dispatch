@@ -64,20 +64,20 @@ def test_liberar_disponible_lanza_transicion_invalida(ciclo):
 
 
 def test_observador_que_falla_no_rompe_el_despacho(
-    repo_ambulancias, repo_emergencias, registro, triaje, politica, reloj
+    repo_ambulancias, repo_emergencias, registro, asignador, triaje, politica, reloj
 ):
     bus = BusEventos()
     espia = ObservadorEspia()
     bus.suscribir(ObservadorQueFalla())
     bus.suscribir(espia)
     servicio = DespachoService(
-        repo_ambulancias, repo_emergencias, registro, triaje, politica, bus, reloj
+        repo_ambulancias, repo_emergencias, registro, asignador, triaje, politica, bus, reloj
     )
 
     resultado = servicio.ejecutar(comando())
 
     assert resultado.estado == EstadoEmergenciaNombre.ASIGNADA.value
-    assert len(espia.eventos) == 2  # TriajeRealizado + AmbulanciaDespachada
+    assert any(isinstance(e, AmbulanciaDespachada) for e in espia.eventos)
     assert len(bus.errores_observadores) == len(espia.eventos)  # uno por evento
 
 

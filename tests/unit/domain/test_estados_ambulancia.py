@@ -21,7 +21,7 @@ ACCIONES = {
     "asignar": lambda a, e: a.despachar("EMG-1"),
     "llegar_a_escena": lambda a, e: a.llegar_a_escena(),
     "iniciar_traslado": lambda a, e: a.iniciar_traslado(),
-    "llegar_a_hospital": lambda a, e: a.llegar_a_hospital(e),
+    "llegar_a_hospital": lambda a, e: a.llegar_a_hospital(e, None),
     "liberar": lambda a, e: a.liberar(e, AHORA),
     "enviar_a_mantenimiento": lambda a, e: a.enviar_a_mantenimiento(),
     "finalizar_mantenimiento": lambda a, e: a.finalizar_mantenimiento(),

@@ -30,6 +30,9 @@ class EstadoEmergencia(ABC):
     @abstractmethod
     def nombre(self) -> EstadoEmergenciaNombre: ...
 
+    def permite_asignar_hospital(self) -> bool:
+        return False
+
     def poner_en_espera(self, emergencia: "Emergencia") -> None:
         self._rechazar("poner en espera", emergencia)
 
@@ -82,6 +85,9 @@ class EstadoAsignada(EstadoEmergencia):
     @property
     def nombre(self) -> EstadoEmergenciaNombre:
         return EstadoEmergenciaNombre.ASIGNADA
+
+    def permite_asignar_hospital(self) -> bool:
+        return True
 
     def marcar_atendida(self, emergencia: "Emergencia") -> None:
         emergencia.cambiar_estado(EstadoAtendida())
