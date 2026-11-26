@@ -72,3 +72,18 @@ class RepositorioHospitalesPort(ABC):
 
     @abstractmethod
     def guardar(self, hospital: Hospital) -> None: ...
+
+
+class UnidadDeTrabajoPort(ABC):
+    """Puerto de salida: agrupa varias escrituras en una operación atómica.
+
+    Se usa como context manager: `with uow:`. Si el bloque termina con excepción
+    se deshace todo; si no, se confirma. Es re-entrante: solo el bloque más
+    externo confirma o deshace.
+    """
+
+    @abstractmethod
+    def __enter__(self) -> "UnidadDeTrabajoPort": ...
+
+    @abstractmethod
+    def __exit__(self, tipo_exc, valor_exc, traza) -> None: ...

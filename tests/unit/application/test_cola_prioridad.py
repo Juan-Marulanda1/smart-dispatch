@@ -61,16 +61,16 @@ def test_liberar_asigna_la_pendiente_mas_urgente(despacho, ciclo, repo_emergenci
 
 
 def test_pendiente_incompatible_no_bloquea_a_las_siguientes(
-    repo_ambulancias, repo_emergencias, repo_hospitales, asignador, triaje, politica, bus, reloj
+    repo_ambulancias, repo_emergencias, repo_hospitales, asignador, uow, triaje, politica, bus, reloj
 ):
     registro = RegistroEstrategiasDespacho()
     registro.registrar(Gravedad.ROJO, EstrategiaSoloMedicalizada())  # más urgente pero exigente
     registro.registrar(Gravedad.AMARILLO, EstrategiaCodigoAmarillo())
     despacho = DespachoService(
-        repo_ambulancias, repo_emergencias, registro, asignador, triaje, politica, bus, reloj
+        repo_ambulancias, repo_emergencias, registro, asignador, uow, triaje, politica, bus, reloj
     )
     ciclo = CicloAmbulanciaService(
-        repo_ambulancias, repo_emergencias, repo_hospitales, despacho, bus, reloj
+        repo_ambulancias, repo_emergencias, repo_hospitales, uow, despacho, bus, reloj
     )
     ocupar_flota(despacho)
     exigente = despacho.ejecutar(cmd(Gravedad.ROJO, "exigente"))
