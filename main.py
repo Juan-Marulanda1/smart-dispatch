@@ -20,12 +20,24 @@ def main() -> None:
 
     print("\n--- Liberando una unidad ya disponible (Prueba Patrón State) ---")
     try:
-        sistema.liberar_ambulancia.ejecutar("AMB-02")
+        sistema.ciclo_ambulancia.liberar("AMB-02")
     except ErrorDominio as err:
         print(f"⚠️ Validación State exitosa: {err}")
 
-    print("\n--- Liberando Unidad AMB-03 ---")
-    sistema.liberar_ambulancia.ejecutar("AMB-03")
+    print("\n--- Ciclo completo de AMB-03: escena -> traslado -> hospital -> liberar ---")
+    for paso in (
+        sistema.ciclo_ambulancia.registrar_llegada_a_escena,
+        sistema.ciclo_ambulancia.iniciar_traslado,
+        sistema.ciclo_ambulancia.registrar_llegada_a_hospital,
+        sistema.ciclo_ambulancia.liberar,
+    ):
+        paso("AMB-03")
+
+    print("\n--- Cancelar una emergencia ya asignada (transición inválida) ---")
+    try:
+        sistema.cancelar_emergencia.cancelar_emergencia("EMG-0002")
+    except ErrorDominio as err:
+        print(f"⚠️ Validación State exitosa: {err}")
 
 
 if __name__ == "__main__":
