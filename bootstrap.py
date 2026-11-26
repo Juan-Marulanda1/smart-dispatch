@@ -1,4 +1,5 @@
 """Composition root: único lugar que conoce las clases concretas y arma todo por inyección."""
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -13,6 +14,18 @@ from adapters.salida.persistencia.memoria.repositorio_emergencias import (
 from adapters.salida.persistencia.memoria.repositorio_hospitales import (
     RepositorioHospitalesMemoria,
 )
+from adapters.salida.persistencia.memoria.unidad_de_trabajo import UnidadDeTrabajoMemoria
+from adapters.salida.persistencia.sqlite.conexion import crear_conexion
+from adapters.salida.persistencia.sqlite.repositorio_ambulancias import (
+    RepositorioAmbulanciasSqlite,
+)
+from adapters.salida.persistencia.sqlite.repositorio_emergencias import (
+    RepositorioEmergenciasSqlite,
+)
+from adapters.salida.persistencia.sqlite.repositorio_hospitales import (
+    RepositorioHospitalesSqlite,
+)
+from adapters.salida.persistencia.sqlite.unidad_de_trabajo import UnidadDeTrabajoSqlite
 from adapters.salida.reloj_sistema import RelojSistemaAdapter
 from application.asignador_hospital import AsignadorHospital
 from application.bus_eventos import BusEventos
@@ -51,6 +64,7 @@ from domain.puertos.salida import (
     RepositorioAmbulanciasPort,
     RepositorioEmergenciasPort,
     RepositorioHospitalesPort,
+    UnidadDeTrabajoPort,
 )
 from domain.triaje.reglas import (
     ReglaFrecuenciaCardiacaAlterada,
@@ -84,18 +98,39 @@ class Repositorios:
     ambulancias: RepositorioAmbulanciasPort
     emergencias: RepositorioEmergenciasPort
     hospitales: RepositorioHospitalesPort
+    unidad_de_trabajo: UnidadDeTrabajoPort
 
 
-def _repos_memoria() -> Repositorios:
+def _repos_memoria(ruta_db: str) -> Repositorios:
     return Repositorios(
         RepositorioAmbulanciasMemoria(flota_inicial()),
         RepositorioEmergenciasMemoria(),
         RepositorioHospitalesMemoria(hospitales_iniciales()),
+        UnidadDeTrabajoMemoria(),
     )
 
 
-_FABRICAS_PERSISTENCIA: dict[str, Callable[[], Repositorios]] = {
-    "memoria": _repos_memoria,  # la Fase 6 añade "sqlite"
+def _repos_sqlite(ruta_db: str) -> Repositorios:
+    conexion = crear_conexion(ruta_db)
+    ambulancias = RepositorioAmbulanciasSqlite(conexion)
+    hospitales = RepositorioHospitalesSqlite(conexion)
+    if not ambulancias.listar():  # base vacía: se siembra con los datos iniciales
+        for ambulancia in flota_inicial():
+            ambulancias.guardar(ambulancia)
+    if not hospitales.listar():
+        for hospital in hospitales_iniciales():
+            hospitales.guardar(hospital)
+    return Repositorios(
+        ambulancias,
+        RepositorioEmergenciasSqlite(conexion),
+        hospitales,
+        UnidadDeTrabajoSqlite(conexion),
+    )
+
+
+_FABRICAS_PERSISTENCIA: dict[str, Callable[[str], Repositorios]] = {
+    "memoria": _repos_memoria,
+    "sqlite": _repos_sqlite,
 }
 
 
@@ -117,12 +152,20 @@ def construir_cadena_triaje() -> ReglaTriaje:
     return cadena
 
 
-def construir_sistema(persistencia: str = "memoria", reloj: RelojPort | None = None) -> Sistema:
+def construir_sistema(
+    persistencia: str | None = None,
+    reloj: RelojPort | None = None,
+    ruta_db: str | None = None,
+) -> Sistema:
+    """Sin argumentos usa SMART_DISPATCH_PERSISTENCIA (por defecto memoria) y
+    SMART_DISPATCH_DB (por defecto smart_dispatch.db)."""
+    persistencia = persistencia or os.environ.get("SMART_DISPATCH_PERSISTENCIA", "memoria")
+    ruta_db = ruta_db or os.environ.get("SMART_DISPATCH_DB", "smart_dispatch.db")
     try:
         fabrica = _FABRICAS_PERSISTENCIA[persistencia]
     except KeyError:
         raise DatosInvalidosError(f"Persistencia no soportada: {persistencia}") from None
-    repos = fabrica()
+    repos = fabrica(ruta_db)
     reloj = reloj or RelojSistemaAdapter()
 
     estrategias = RegistroEstrategiasDespacho()
@@ -146,15 +189,18 @@ def construir_sistema(persistencia: str = "memoria", reloj: RelojPort | None = N
     asignador = AsignadorHospital(repos.hospitales, estrategias_hospital, bus, reloj)
     despacho = DespachoService(
         repos.ambulancias, repos.emergencias, estrategias, asignador,
-        triaje, politica_cola, bus, reloj,
+        repos.unidad_de_trabajo, triaje, politica_cola, bus, reloj,
     )
-    hospitales = HospitalService(repos.emergencias, repos.hospitales, asignador)
+    hospitales = HospitalService(
+        repos.emergencias, repos.hospitales, asignador, repos.unidad_de_trabajo
+    )
     consultas = ConsultasService(repos.emergencias, repos.hospitales, politica_cola, reloj)
     return Sistema(
         registrar_emergencia=despacho,
         cancelar_emergencia=despacho,
         ciclo_ambulancia=CicloAmbulanciaService(
-            repos.ambulancias, repos.emergencias, repos.hospitales, despacho, bus, reloj
+            repos.ambulancias, repos.emergencias, repos.hospitales,
+            repos.unidad_de_trabajo, despacho, bus, reloj,
         ),
         listar_pendientes=consultas,
         evaluar_triaje=triaje,

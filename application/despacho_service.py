@@ -26,6 +26,7 @@ from domain.puertos.salida import (
     RelojPort,
     RepositorioAmbulanciasPort,
     RepositorioEmergenciasPort,
+    UnidadDeTrabajoPort,
 )
 from domain.value_objects import Ubicacion
 
@@ -47,6 +48,7 @@ class DespachoService(
         emergencias: RepositorioEmergenciasPort,
         estrategias: RegistroEstrategiasDespacho,
         asignador_hospital: AsignadorHospital,
+        unidad_de_trabajo: UnidadDeTrabajoPort,
         triaje: TriajeService,
         politica_cola: PoliticaPrioridadCola,
         bus: BusEventos,
@@ -56,6 +58,7 @@ class DespachoService(
         self._emergencias = emergencias
         self._estrategias = estrategias
         self._hospital = asignador_hospital
+        self._uow = unidad_de_trabajo
         self._triaje = triaje
         self._politica = politica_cola
         self._bus = bus
@@ -170,11 +173,12 @@ class DespachoService(
         )
         if unidad is None:
             return None
-        unidad.despachar(emergencia.id)
-        emergencia.asignar(unidad.id, self._reloj.ahora())
-        destino = self._hospital.reservar(emergencia)
-        self._ambulancias.guardar(unidad)
-        self._emergencias.guardar(emergencia)
+        with self._uow:  # los tres agregados se guardan juntos o no se guarda ninguno
+            unidad.despachar(emergencia.id)
+            emergencia.asignar(unidad.id, self._reloj.ahora())
+            destino = self._hospital.reservar(emergencia)
+            self._ambulancias.guardar(unidad)
+            self._emergencias.guardar(emergencia)
         return Asignacion(unidad, destino)
 
     def _posicion_en_cola(self, emergencia: Emergencia) -> int:
