@@ -4,9 +4,11 @@ from fastapi import APIRouter, Depends, Query
 
 from adapters.entrada.api.dependencias import obtener_sistema
 from adapters.entrada.api.esquemas import (
-    AmbulanciaResponse,
     ErrorResponse,
     EstadoAmbulanciaApi,
+)
+from adapters.entrada.api.respuestas import (
+    AmbulanciaResponse,
 )
 from application.puertos.entrada import CicloAmbulanciaUseCase
 from bootstrap import Sistema

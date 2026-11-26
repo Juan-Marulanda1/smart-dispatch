@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 
 from domain.entidades.emergencia import Emergencia
 from domain.estrategias.despacho import EstrategiaDespacho
