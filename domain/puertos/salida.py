@@ -1,0 +1,55 @@
+from abc import ABC, abstractmethod
+from datetime import datetime
+
+from domain.entidades.ambulancia import Ambulancia
+from domain.entidades.emergencia import Emergencia
+from domain.eventos import EventoDominio
+
+
+class RepositorioAmbulanciasPort(ABC):
+    """Puerto de salida: persistencia de ambulancias (antes RepositorioFlotaPort)."""
+
+    @abstractmethod
+    def obtener(self, id: str) -> Ambulancia:
+        """Lanza RecursoNoEncontradoError si no existe."""
+
+    @abstractmethod
+    def listar(self) -> list[Ambulancia]: ...
+
+    @abstractmethod
+    def listar_disponibles(self) -> list[Ambulancia]: ...
+
+    @abstractmethod
+    def guardar(self, ambulancia: Ambulancia) -> None: ...
+
+
+class RepositorioEmergenciasPort(ABC):
+    """Puerto de salida: persistencia de emergencias."""
+
+    @abstractmethod
+    def obtener(self, id: str) -> Emergencia:
+        """Lanza RecursoNoEncontradoError si no existe."""
+
+    @abstractmethod
+    def listar(self) -> list[Emergencia]: ...
+
+    @abstractmethod
+    def guardar(self, emergencia: Emergencia) -> None: ...
+
+    @abstractmethod
+    def siguiente_id(self) -> str:
+        """Genera el siguiente identificador: EMG-0001, EMG-0002, ..."""
+
+
+class ObservadorEventosPort(ABC):
+    """Observer + puerto de salida: recibe eventos de dominio tipados."""
+
+    @abstractmethod
+    def manejar(self, evento: EventoDominio) -> None: ...
+
+
+class RelojPort(ABC):
+    """Puerto de salida: única fuente de la hora actual."""
+
+    @abstractmethod
+    def ahora(self) -> datetime: ...
