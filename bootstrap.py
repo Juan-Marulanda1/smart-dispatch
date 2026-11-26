@@ -13,16 +13,19 @@ from adapters.salida.persistencia.memoria.repositorio_emergencias import (
 from adapters.salida.reloj_sistema import RelojSistemaAdapter
 from application.bus_eventos import BusEventos
 from application.ciclo_ambulancia_service import CicloAmbulanciaService
+from application.consultas_service import ConsultasService
 from application.despacho_service import DespachoService
 from application.puertos.entrada import (
     CancelarEmergenciaUseCase,
     CicloAmbulanciaUseCase,
+    ListarPendientesUseCase,
     RegistrarEmergenciaUseCase,
 )
 from application.registros import RegistroEstrategiasDespacho
 from datos_iniciales import flota_inicial
 from domain.errores import DatosInvalidosError
 from domain.estrategias.despacho import EstrategiaCodigoAmarillo, EstrategiaCodigoRojo
+from domain.politicas.prioridad_cola import PoliticaPrioridadCola
 from domain.puertos.salida import (
     RelojPort,
     RepositorioAmbulanciasPort,
@@ -36,6 +39,7 @@ class Sistema:
     registrar_emergencia: RegistrarEmergenciaUseCase
     cancelar_emergencia: CancelarEmergenciaUseCase
     ciclo_ambulancia: CicloAmbulanciaUseCase
+    listar_pendientes: ListarPendientesUseCase
     bus: BusEventos
 
 
@@ -64,10 +68,14 @@ def construir_sistema(persistencia: str = "memoria", reloj: RelojPort | None = N
     bus.suscribir(HospitalNotificadorAdapter())
     bus.suscribir(AuditoriaLogAdapter())
 
-    despacho = DespachoService(ambulancias, emergencias, estrategias, bus, reloj)
+    politica_cola = PoliticaPrioridadCola()
+    despacho = DespachoService(
+        ambulancias, emergencias, estrategias, politica_cola, bus, reloj
+    )
     return Sistema(
         registrar_emergencia=despacho,
         cancelar_emergencia=despacho,
-        ciclo_ambulancia=CicloAmbulanciaService(ambulancias, emergencias, bus, reloj),
+        ciclo_ambulancia=CicloAmbulanciaService(ambulancias, emergencias, despacho, bus, reloj),
+        listar_pendientes=ConsultasService(emergencias, politica_cola, reloj),
         bus=bus,
     )

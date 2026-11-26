@@ -10,8 +10,10 @@ from application.bus_eventos import BusEventos
 from application.ciclo_ambulancia_service import CicloAmbulanciaService
 from application.despacho_service import DespachoService
 from application.registros import RegistroEstrategiasDespacho
+from application.consultas_service import ConsultasService
 from domain.entidades.ambulancia import Ambulancia
 from domain.estrategias.despacho import EstrategiaCodigoAmarillo, EstrategiaCodigoRojo
+from domain.politicas.prioridad_cola import PoliticaPrioridadCola
 from domain.value_objects import Gravedad, TipoAmbulancia, Ubicacion
 from tests.dobles import ObservadorEspia, RelojFijo
 
@@ -57,11 +59,21 @@ def registro() -> RegistroEstrategiasDespacho:
 
 
 @pytest.fixture
-def despacho(repo_ambulancias, repo_emergencias, registro, bus, reloj) -> DespachoService:
-    return DespachoService(repo_ambulancias, repo_emergencias, registro, bus, reloj)
+def politica() -> PoliticaPrioridadCola:
+    return PoliticaPrioridadCola()
 
 
 @pytest.fixture
-def ciclo(repo_ambulancias, repo_emergencias, bus, reloj) -> CicloAmbulanciaService:
-    return CicloAmbulanciaService(repo_ambulancias, repo_emergencias, bus, reloj)
+def despacho(repo_ambulancias, repo_emergencias, registro, politica, bus, reloj) -> DespachoService:
+    return DespachoService(repo_ambulancias, repo_emergencias, registro, politica, bus, reloj)
+
+
+@pytest.fixture
+def ciclo(repo_ambulancias, repo_emergencias, despacho, bus, reloj) -> CicloAmbulanciaService:
+    return CicloAmbulanciaService(repo_ambulancias, repo_emergencias, despacho, bus, reloj)
+
+
+@pytest.fixture
+def consultas(repo_emergencias, politica, reloj) -> ConsultasService:
+    return ConsultasService(repo_emergencias, politica, reloj)
 
