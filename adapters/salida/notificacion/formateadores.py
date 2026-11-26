@@ -5,10 +5,11 @@ from domain.eventos import (
     AmbulanciaDespachada,
     AmbulanciaLiberada,
     EmergenciaCancelada,
+    EmergenciaAsignadaDesdeCola,
     EmergenciaCerrada,
+    EmergenciaEnEspera,
     EstadoAmbulanciaCambiado,
     EventoDominio,
-    SinUnidadesDisponibles,
 )
 
 
@@ -23,10 +24,17 @@ def _liberada(e: AmbulanciaLiberada) -> str:
     return f"[LIBERADA] Unidad {e.ambulancia_id} vuelve a estar DISPONIBLE."
 
 
-def _sin_unidades(e: SinUnidadesDisponibles) -> str:
+def _en_espera(e: EmergenciaEnEspera) -> str:
     return (
-        f"[ALERTA] Sin unidades disponibles para emergencia {e.emergencia_id} "
-        f"({e.paciente}, {e.gravedad.name})."
+        f"[ALERTA] Sin unidades disponibles: emergencia {e.emergencia_id} "
+        f"({e.paciente}, {e.gravedad.name}) en espera, posición {e.posicion_en_cola}."
+    )
+
+
+def _desde_cola(e: EmergenciaAsignadaDesdeCola) -> str:
+    return (
+        f"[COLA] Emergencia {e.emergencia_id} ({e.gravedad.name}) sale de la cola -> "
+        f"Unidad {e.ambulancia_id} ({e.tipo_ambulancia.value}) asignada a {e.paciente}."
     )
 
 
@@ -48,7 +56,8 @@ def _cancelada(e: EmergenciaCancelada) -> str:
 FORMATEADORES: dict[type[EventoDominio], Callable[..., str]] = {
     AmbulanciaDespachada: _despachada,
     AmbulanciaLiberada: _liberada,
-    SinUnidadesDisponibles: _sin_unidades,
+    EmergenciaEnEspera: _en_espera,
+    EmergenciaAsignadaDesdeCola: _desde_cola,
     EstadoAmbulanciaCambiado: _estado_cambiado,
     EmergenciaCerrada: _cerrada,
     EmergenciaCancelada: _cancelada,

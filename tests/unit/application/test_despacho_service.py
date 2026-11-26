@@ -5,7 +5,7 @@ from application.despacho_service import DespachoService
 from application.puertos.entrada import RegistrarEmergenciaComando
 from application.registros import RegistroEstrategiasDespacho
 from domain.errores import RecursoNoEncontradoError, TransicionInvalidaError, TriajeNoSoportadoError
-from domain.eventos import AmbulanciaDespachada, AmbulanciaLiberada, SinUnidadesDisponibles
+from domain.eventos import AmbulanciaDespachada, AmbulanciaLiberada, EmergenciaEnEspera
 from domain.estados.estados_emergencia import EstadoEmergenciaNombre
 from domain.value_objects import Gravedad
 from tests.dobles import ObservadorEspia, ObservadorQueFalla
@@ -40,9 +40,9 @@ def test_sin_unidades_no_lanza_ni_pierde_la_emergencia(despacho, espia, repo_eme
 
     resultado = despacho.ejecutar(comando())
 
-    assert resultado.estado == EstadoEmergenciaNombre.RECIBIDA.value
+    assert resultado.estado == EstadoEmergenciaNombre.EN_ESPERA.value
     assert resultado.ambulancia_id is None
-    assert isinstance(espia.eventos[0], SinUnidadesDisponibles)
+    assert isinstance(espia.eventos[0], EmergenciaEnEspera)
     assert repo_emergencias.obtener(resultado.emergencia_id).ambulancia_id is None
 
 
@@ -64,13 +64,13 @@ def test_liberar_disponible_lanza_transicion_invalida(ciclo):
 
 
 def test_observador_que_falla_no_rompe_el_despacho(
-    repo_ambulancias, repo_emergencias, registro, reloj
+    repo_ambulancias, repo_emergencias, registro, politica, reloj
 ):
     bus = BusEventos()
     espia = ObservadorEspia()
     bus.suscribir(ObservadorQueFalla())
     bus.suscribir(espia)
-    servicio = DespachoService(repo_ambulancias, repo_emergencias, registro, bus, reloj)
+    servicio = DespachoService(repo_ambulancias, repo_emergencias, registro, politica, bus, reloj)
 
     resultado = servicio.ejecutar(comando())
 

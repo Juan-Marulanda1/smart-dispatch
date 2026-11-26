@@ -39,6 +39,21 @@ def main() -> None:
     except ErrorDominio as err:
         print(f"⚠️ Validación State exitosa: {err}")
 
+    print("\n--- Cola de prioridad: se agotan las unidades (Código Rojo x3) ---")
+    for nombre in ("Marta Ruiz", "Pedro Soto", "Luisa Mora"):
+        sistema.registrar_emergencia.ejecutar(
+            RegistrarEmergenciaComando(nombre, 4.8180, -75.6920, Gravedad.ROJO)
+        )
+    print("\n--- Pendientes ---")
+    for p in sistema.listar_pendientes.ejecutar():
+        print(f"  #{p.posicion} {p.emergencia_id} {p.paciente} ({p.gravedad.name}) "
+              f"espera {p.minutos_espera} min")
+
+    print("\n--- Liberando AMB-01: la pendiente se asigna sola ---")
+    sistema.ciclo_ambulancia.registrar_llegada_a_escena("AMB-01")
+    sistema.ciclo_ambulancia.liberar("AMB-01")
+    print(f"  Pendientes restantes: {len(sistema.listar_pendientes.ejecutar())}")
+
 
 if __name__ == "__main__":
     main()

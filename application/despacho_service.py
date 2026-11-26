@@ -1,13 +1,22 @@
 from application.bus_eventos import BusEventos
 from application.puertos.entrada import (
     CancelarEmergenciaUseCase,
+    ProcesarColaUseCase,
     RegistrarEmergenciaComando,
     RegistrarEmergenciaUseCase,
     ResultadoDespacho,
 )
 from application.registros import RegistroEstrategiasDespacho
+from domain.entidades.ambulancia import Ambulancia
 from domain.entidades.emergencia import Emergencia
-from domain.eventos import AmbulanciaDespachada, EmergenciaCancelada, SinUnidadesDisponibles
+from domain.estrategias.despacho import EstrategiaDespacho
+from domain.eventos import (
+    AmbulanciaDespachada,
+    EmergenciaAsignadaDesdeCola,
+    EmergenciaCancelada,
+    EmergenciaEnEspera,
+)
+from domain.politicas.prioridad_cola import PoliticaPrioridadCola
 from domain.puertos.salida import (
     RelojPort,
     RepositorioAmbulanciasPort,
@@ -16,20 +25,24 @@ from domain.puertos.salida import (
 from domain.value_objects import Ubicacion
 
 
-class DespachoService(RegistrarEmergenciaUseCase, CancelarEmergenciaUseCase):
-    """Orquesta el registro y despacho de una emergencia sin conocer infraestructura."""
+class DespachoService(
+    RegistrarEmergenciaUseCase, CancelarEmergenciaUseCase, ProcesarColaUseCase
+):
+    """Orquesta registro, despacho, cola de espera y cancelación de emergencias."""
 
     def __init__(
         self,
         ambulancias: RepositorioAmbulanciasPort,
         emergencias: RepositorioEmergenciasPort,
         estrategias: RegistroEstrategiasDespacho,
+        politica_cola: PoliticaPrioridadCola,
         bus: BusEventos,
         reloj: RelojPort,
     ) -> None:
         self._ambulancias = ambulancias
         self._emergencias = emergencias
         self._estrategias = estrategias
+        self._politica = politica_cola
         self._bus = bus
         self._reloj = reloj
 
@@ -45,27 +58,22 @@ class DespachoService(RegistrarEmergenciaUseCase, CancelarEmergenciaUseCase):
             recibida_en=ahora,
         )
 
-        unidad = estrategia.seleccionar_unidad(
-            emergencia, self._ambulancias.listar_disponibles()
-        )
+        unidad = self._asignar(emergencia, estrategia)
         if unidad is None:
-            # Ya no se lanza excepción ni se pierde la emergencia (D7);
-            # la cola de prioridad llega en la Fase 3.
+            # Sin unidades: la emergencia no se pierde, queda EN_ESPERA (D7).
+            emergencia.poner_en_espera()
             self._emergencias.guardar(emergencia)
             self._bus.publicar(
-                SinUnidadesDisponibles(
+                EmergenciaEnEspera(
                     ocurrido_en=ahora,
                     emergencia_id=emergencia.id,
                     paciente=emergencia.paciente,
                     gravedad=emergencia.gravedad,
+                    posicion_en_cola=self._posicion_en_cola(emergencia),
                 )
             )
             return ResultadoDespacho(emergencia.id, emergencia.estado.nombre.value, None)
 
-        unidad.despachar(emergencia.id)
-        emergencia.asignar(unidad.id, ahora)
-        self._ambulancias.guardar(unidad)
-        self._emergencias.guardar(emergencia)
         self._bus.publicar(
             AmbulanciaDespachada(
                 ocurrido_en=ahora,
@@ -78,6 +86,30 @@ class DespachoService(RegistrarEmergenciaUseCase, CancelarEmergenciaUseCase):
         )
         return ResultadoDespacho(emergencia.id, emergencia.estado.nombre.value, unidad.id)
 
+    def procesar_cola(self) -> list[ResultadoDespacho]:
+        """Recorre las pendientes en orden de prioridad. Una que no se puede atender
+        (p. ej. exige un tipo de unidad que no hay) no bloquea a las siguientes."""
+        resultados: list[ResultadoDespacho] = []
+        for emergencia in self._politica.ordenar(self._emergencias.listar_en_espera()):
+            estrategia = self._estrategias.obtener(emergencia.gravedad)
+            unidad = self._asignar(emergencia, estrategia)
+            if unidad is None:
+                continue
+            self._bus.publicar(
+                EmergenciaAsignadaDesdeCola(
+                    ocurrido_en=self._reloj.ahora(),
+                    emergencia_id=emergencia.id,
+                    ambulancia_id=unidad.id,
+                    paciente=emergencia.paciente,
+                    gravedad=emergencia.gravedad,
+                    tipo_ambulancia=unidad.tipo,
+                )
+            )
+            resultados.append(
+                ResultadoDespacho(emergencia.id, emergencia.estado.nombre.value, unidad.id)
+            )
+        return resultados
+
     def cancelar_emergencia(self, emergencia_id: str) -> None:
         emergencia = self._emergencias.obtener(emergencia_id)
         emergencia.cancelar()
@@ -89,3 +121,22 @@ class DespachoService(RegistrarEmergenciaUseCase, CancelarEmergenciaUseCase):
                 paciente=emergencia.paciente,
             )
         )
+
+    def _asignar(
+        self, emergencia: Emergencia, estrategia: EstrategiaDespacho
+    ) -> Ambulancia | None:
+        """Elige unidad y, si hay, asigna y persiste ambos agregados."""
+        unidad = estrategia.seleccionar_unidad(
+            emergencia, self._ambulancias.listar_disponibles()
+        )
+        if unidad is None:
+            return None
+        unidad.despachar(emergencia.id)
+        emergencia.asignar(unidad.id, self._reloj.ahora())
+        self._ambulancias.guardar(unidad)
+        self._emergencias.guardar(emergencia)
+        return unidad
+
+    def _posicion_en_cola(self, emergencia: Emergencia) -> int:
+        ordenadas = self._politica.ordenar(self._emergencias.listar_en_espera())
+        return [e.id for e in ordenadas].index(emergencia.id) + 1
