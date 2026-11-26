@@ -41,3 +41,37 @@ class Ubicacion:
         d_lambda = radians(otra.longitud - self.longitud)
         a = sin(d_fi / 2) ** 2 + cos(fi1) * cos(fi2) * sin(d_lambda / 2) ** 2
         return 2 * RADIO_TIERRA_KM * asin(sqrt(a))
+
+
+class NivelConsciencia(Enum):
+    """Escala AVPU."""
+
+    ALERTA = "A"
+    VERBAL = "V"
+    DOLOR = "P"
+    NO_RESPONDE = "U"
+
+
+class OrigenTriaje(Enum):
+    MANUAL = "MANUAL"
+    AUTOMATICO = "AUTOMATICO"
+
+
+@dataclass(frozen=True)
+class SignosVitales:
+    respira: bool
+    frecuencia_cardiaca: int  # lpm
+    saturacion_o2: int  # %
+    nivel_consciencia: NivelConsciencia
+    sangrado_activo: bool = False
+    puede_caminar: bool = True
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.frecuencia_cardiaca <= 300:
+            raise DatosInvalidosError(
+                f"Frecuencia cardiaca fuera de rango (0..300): {self.frecuencia_cardiaca}"
+            )
+        if not 0 <= self.saturacion_o2 <= 100:
+            raise DatosInvalidosError(
+                f"Saturación de O2 fuera de rango (0..100): {self.saturacion_o2}"
+            )

@@ -2,7 +2,8 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from domain.value_objects import Gravedad
+from domain.triaje.reglas import ResultadoTriaje
+from domain.value_objects import Gravedad, SignosVitales
 
 
 @dataclass(frozen=True)
@@ -10,7 +11,8 @@ class RegistrarEmergenciaComando:
     paciente: str
     latitud: float
     longitud: float
-    gravedad: Gravedad  # en la Fase 4 pasa a ser opcional (Gravedad | None)
+    gravedad: Gravedad | None = None  # decisión manual; si falta se usan los signos
+    signos_vitales: SignosVitales | None = None
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,12 @@ class PendienteDTO:
 class RegistrarEmergenciaUseCase(ABC):
     @abstractmethod
     def ejecutar(self, comando: RegistrarEmergenciaComando) -> ResultadoDespacho: ...
+
+
+class EvaluarTriajeUseCase(ABC):
+    @abstractmethod
+    def ejecutar(self, signos: SignosVitales) -> ResultadoTriaje:
+        """Previsualiza el triaje sin registrar nada."""
 
 
 class CancelarEmergenciaUseCase(ABC):
