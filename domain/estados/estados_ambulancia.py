@@ -8,6 +8,7 @@ from domain.errores import TransicionInvalidaError
 if TYPE_CHECKING:
     from domain.entidades.ambulancia import Ambulancia
     from domain.entidades.emergencia import Emergencia
+    from domain.entidades.hospital import Hospital
 
 
 class EstadoAmbulanciaNombre(Enum):
@@ -46,8 +47,16 @@ class EstadoAmbulancia(ABC):
     def iniciar_traslado(self, ambulancia: "Ambulancia") -> None:
         self._rechazar("iniciar traslado", ambulancia)
 
+    def libera_cama_reservada(self) -> bool:
+        """True si, al liberar desde este estado, el paciente nunca llegó al hospital
+        y por tanto la cama reservada debe devolverse."""
+        return False
+
     def llegar_a_hospital(
-        self, ambulancia: "Ambulancia", emergencia: "Emergencia | None"
+        self,
+        ambulancia: "Ambulancia",
+        emergencia: "Emergencia | None",
+        hospital: "Hospital | None",
     ) -> None:
         self._rechazar("registrar llegada a hospital", ambulancia)
 
@@ -100,6 +109,9 @@ class EstadoEnEscena(EstadoAmbulancia):
     def iniciar_traslado(self, ambulancia: "Ambulancia") -> None:
         ambulancia.cambiar_estado(EstadoTrasladando())
 
+    def libera_cama_reservada(self) -> bool:
+        return True
+
     def liberar(self, ambulancia, emergencia, ahora) -> None:
         # Atendido en sitio: la emergencia pasa por ATENDIDA y se cierra.
         emergencia.marcar_atendida()
@@ -112,9 +124,10 @@ class EstadoTrasladando(EstadoAmbulancia):
     def nombre(self) -> EstadoAmbulanciaNombre:
         return EstadoAmbulanciaNombre.TRASLADANDO
 
-    def llegar_a_hospital(self, ambulancia, emergencia) -> None:
-        # Fase 5: aquí la ubicación de la ambulancia pasa a ser la del hospital.
+    def llegar_a_hospital(self, ambulancia, emergencia, hospital) -> None:
         emergencia.marcar_atendida()
+        if hospital is not None:  # sin destino definido la unidad no cambia de lugar
+            ambulancia.ubicacion = hospital.ubicacion
         ambulancia.cambiar_estado(EstadoEnHospital())
 
 
