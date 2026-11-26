@@ -14,7 +14,11 @@ from adapters.salida.reloj_sistema import RelojSistemaAdapter
 from application.bus_eventos import BusEventos
 from application.ciclo_ambulancia_service import CicloAmbulanciaService
 from application.despacho_service import DespachoService
-from application.puertos.entrada import LiberarAmbulanciaUseCase, RegistrarEmergenciaUseCase
+from application.puertos.entrada import (
+    CancelarEmergenciaUseCase,
+    CicloAmbulanciaUseCase,
+    RegistrarEmergenciaUseCase,
+)
 from application.registros import RegistroEstrategiasDespacho
 from datos_iniciales import flota_inicial
 from domain.errores import DatosInvalidosError
@@ -30,7 +34,8 @@ from domain.value_objects import Gravedad
 @dataclass
 class Sistema:
     registrar_emergencia: RegistrarEmergenciaUseCase
-    liberar_ambulancia: LiberarAmbulanciaUseCase
+    cancelar_emergencia: CancelarEmergenciaUseCase
+    ciclo_ambulancia: CicloAmbulanciaUseCase
     bus: BusEventos
 
 
@@ -59,8 +64,10 @@ def construir_sistema(persistencia: str = "memoria", reloj: RelojPort | None = N
     bus.suscribir(HospitalNotificadorAdapter())
     bus.suscribir(AuditoriaLogAdapter())
 
+    despacho = DespachoService(ambulancias, emergencias, estrategias, bus, reloj)
     return Sistema(
-        registrar_emergencia=DespachoService(ambulancias, emergencias, estrategias, bus, reloj),
-        liberar_ambulancia=CicloAmbulanciaService(ambulancias, bus, reloj),
+        registrar_emergencia=despacho,
+        cancelar_emergencia=despacho,
+        ciclo_ambulancia=CicloAmbulanciaService(ambulancias, emergencias, bus, reloj),
         bus=bus,
     )

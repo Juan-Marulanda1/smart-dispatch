@@ -1,13 +1,13 @@
 from application.bus_eventos import BusEventos
 from application.puertos.entrada import (
-    EstadoResultado,
+    CancelarEmergenciaUseCase,
     RegistrarEmergenciaComando,
     RegistrarEmergenciaUseCase,
     ResultadoDespacho,
 )
 from application.registros import RegistroEstrategiasDespacho
 from domain.entidades.emergencia import Emergencia
-from domain.eventos import AmbulanciaDespachada, SinUnidadesDisponibles
+from domain.eventos import AmbulanciaDespachada, EmergenciaCancelada, SinUnidadesDisponibles
 from domain.puertos.salida import (
     RelojPort,
     RepositorioAmbulanciasPort,
@@ -16,7 +16,7 @@ from domain.puertos.salida import (
 from domain.value_objects import Ubicacion
 
 
-class DespachoService(RegistrarEmergenciaUseCase):
+class DespachoService(RegistrarEmergenciaUseCase, CancelarEmergenciaUseCase):
     """Orquesta el registro y despacho de una emergencia sin conocer infraestructura."""
 
     def __init__(
@@ -60,10 +60,10 @@ class DespachoService(RegistrarEmergenciaUseCase):
                     gravedad=emergencia.gravedad,
                 )
             )
-            return ResultadoDespacho(emergencia.id, EstadoResultado.SIN_UNIDADES.value, None)
+            return ResultadoDespacho(emergencia.id, emergencia.estado.nombre.value, None)
 
         unidad.despachar(emergencia.id)
-        emergencia.ambulancia_id = unidad.id
+        emergencia.asignar(unidad.id, ahora)
         self._ambulancias.guardar(unidad)
         self._emergencias.guardar(emergencia)
         self._bus.publicar(
@@ -76,4 +76,16 @@ class DespachoService(RegistrarEmergenciaUseCase):
                 tipo_ambulancia=unidad.tipo,
             )
         )
-        return ResultadoDespacho(emergencia.id, EstadoResultado.ASIGNADA.value, unidad.id)
+        return ResultadoDespacho(emergencia.id, emergencia.estado.nombre.value, unidad.id)
+
+    def cancelar_emergencia(self, emergencia_id: str) -> None:
+        emergencia = self._emergencias.obtener(emergencia_id)
+        emergencia.cancelar()
+        self._emergencias.guardar(emergencia)
+        self._bus.publicar(
+            EmergenciaCancelada(
+                ocurrido_en=self._reloj.ahora(),
+                emergencia_id=emergencia.id,
+                paciente=emergencia.paciente,
+            )
+        )

@@ -2,10 +2,11 @@ import pytest
 
 from application.bus_eventos import BusEventos
 from application.despacho_service import DespachoService
-from application.puertos.entrada import EstadoResultado, RegistrarEmergenciaComando
+from application.puertos.entrada import RegistrarEmergenciaComando
 from application.registros import RegistroEstrategiasDespacho
 from domain.errores import RecursoNoEncontradoError, TransicionInvalidaError, TriajeNoSoportadoError
 from domain.eventos import AmbulanciaDespachada, AmbulanciaLiberada, SinUnidadesDisponibles
+from domain.estados.estados_emergencia import EstadoEmergenciaNombre
 from domain.value_objects import Gravedad
 from tests.dobles import ObservadorEspia, ObservadorQueFalla
 
@@ -17,7 +18,7 @@ def comando(gravedad=Gravedad.ROJO):
 def test_despacho_exitoso_publica_evento_y_persiste(despacho, espia, repo_ambulancias, repo_emergencias):
     resultado = despacho.ejecutar(comando())
 
-    assert resultado.estado == EstadoResultado.ASIGNADA.value
+    assert resultado.estado == EstadoEmergenciaNombre.ASIGNADA.value
     assert resultado.emergencia_id == "EMG-0001"
     assert resultado.ambulancia_id in {"AMB-02", "AMB-03"}  # ROJO → medicalizada
     [evento] = espia.eventos
@@ -39,7 +40,7 @@ def test_sin_unidades_no_lanza_ni_pierde_la_emergencia(despacho, espia, repo_eme
 
     resultado = despacho.ejecutar(comando())
 
-    assert resultado.estado == EstadoResultado.SIN_UNIDADES.value
+    assert resultado.estado == EstadoEmergenciaNombre.RECIBIDA.value
     assert resultado.ambulancia_id is None
     assert isinstance(espia.eventos[0], SinUnidadesDisponibles)
     assert repo_emergencias.obtener(resultado.emergencia_id).ambulancia_id is None
@@ -47,18 +48,19 @@ def test_sin_unidades_no_lanza_ni_pierde_la_emergencia(despacho, espia, repo_eme
 
 def test_liberar_publica_evento(despacho, ciclo, espia):
     ambulancia_id = despacho.ejecutar(comando()).ambulancia_id
-    ciclo.ejecutar(ambulancia_id)
-    assert isinstance(espia.eventos[-1], AmbulanciaLiberada)
+    ciclo.registrar_llegada_a_escena(ambulancia_id)
+    ciclo.liberar(ambulancia_id)
+    assert any(isinstance(e, AmbulanciaLiberada) for e in espia.eventos)
 
 
 def test_liberar_inexistente_lanza_recurso_no_encontrado(ciclo):
     with pytest.raises(RecursoNoEncontradoError):
-        ciclo.ejecutar("AMB-999")
+        ciclo.liberar("AMB-999")
 
 
 def test_liberar_disponible_lanza_transicion_invalida(ciclo):
     with pytest.raises(TransicionInvalidaError):
-        ciclo.ejecutar("AMB-01")
+        ciclo.liberar("AMB-01")
 
 
 def test_observador_que_falla_no_rompe_el_despacho(
@@ -72,7 +74,7 @@ def test_observador_que_falla_no_rompe_el_despacho(
 
     resultado = servicio.ejecutar(comando())
 
-    assert resultado.estado == EstadoResultado.ASIGNADA.value
+    assert resultado.estado == EstadoEmergenciaNombre.ASIGNADA.value
     assert len(espia.eventos) == 1
     assert len(bus.errores_observadores) == 1
 
