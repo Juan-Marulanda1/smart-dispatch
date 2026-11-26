@@ -10,6 +10,7 @@ from domain.eventos import (
     EmergenciaEnEspera,
     EstadoAmbulanciaCambiado,
     EventoDominio,
+    TriajeRealizado,
 )
 
 
@@ -53,6 +54,13 @@ def _cancelada(e: EmergenciaCancelada) -> str:
     return f"[CANCELADA] Emergencia {e.emergencia_id} de {e.paciente} cancelada."
 
 
+def _triaje(e: TriajeRealizado) -> str:
+    return (
+        f"[TRIAJE] {e.emergencia_id}: {e.gravedad.name} ({e.origen.value}, "
+        f"{e.regla_aplicada}): {e.motivo}."
+    )
+
+
 FORMATEADORES: dict[type[EventoDominio], Callable[..., str]] = {
     AmbulanciaDespachada: _despachada,
     AmbulanciaLiberada: _liberada,
@@ -61,4 +69,5 @@ FORMATEADORES: dict[type[EventoDominio], Callable[..., str]] = {
     EstadoAmbulanciaCambiado: _estado_cambiado,
     EmergenciaCerrada: _cerrada,
     EmergenciaCancelada: _cancelada,
+    TriajeRealizado: _triaje,
 }

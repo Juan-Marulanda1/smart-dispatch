@@ -21,7 +21,7 @@ def test_despacho_exitoso_publica_evento_y_persiste(despacho, espia, repo_ambula
     assert resultado.estado == EstadoEmergenciaNombre.ASIGNADA.value
     assert resultado.emergencia_id == "EMG-0001"
     assert resultado.ambulancia_id in {"AMB-02", "AMB-03"}  # ROJO → medicalizada
-    [evento] = espia.eventos
+    [evento] = [e for e in espia.eventos if isinstance(e, AmbulanciaDespachada)]
     assert isinstance(evento, AmbulanciaDespachada)
     assert evento.ambulancia_id == resultado.ambulancia_id
     assert not repo_ambulancias.obtener(resultado.ambulancia_id).esta_disponible()
@@ -42,7 +42,7 @@ def test_sin_unidades_no_lanza_ni_pierde_la_emergencia(despacho, espia, repo_eme
 
     assert resultado.estado == EstadoEmergenciaNombre.EN_ESPERA.value
     assert resultado.ambulancia_id is None
-    assert isinstance(espia.eventos[0], EmergenciaEnEspera)
+    assert any(isinstance(e, EmergenciaEnEspera) for e in espia.eventos)
     assert repo_emergencias.obtener(resultado.emergencia_id).ambulancia_id is None
 
 
@@ -64,19 +64,21 @@ def test_liberar_disponible_lanza_transicion_invalida(ciclo):
 
 
 def test_observador_que_falla_no_rompe_el_despacho(
-    repo_ambulancias, repo_emergencias, registro, politica, reloj
+    repo_ambulancias, repo_emergencias, registro, triaje, politica, reloj
 ):
     bus = BusEventos()
     espia = ObservadorEspia()
     bus.suscribir(ObservadorQueFalla())
     bus.suscribir(espia)
-    servicio = DespachoService(repo_ambulancias, repo_emergencias, registro, politica, bus, reloj)
+    servicio = DespachoService(
+        repo_ambulancias, repo_emergencias, registro, triaje, politica, bus, reloj
+    )
 
     resultado = servicio.ejecutar(comando())
 
     assert resultado.estado == EstadoEmergenciaNombre.ASIGNADA.value
-    assert len(espia.eventos) == 1
-    assert len(bus.errores_observadores) == 1
+    assert len(espia.eventos) == 2  # TriajeRealizado + AmbulanciaDespachada
+    assert len(bus.errores_observadores) == len(espia.eventos)  # uno por evento
 
 
 def test_registro_de_estrategias_vacio_lanza_error():

@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from domain.estados.estados_emergencia import EstadoEmergencia, EstadoRecibida
-from domain.value_objects import Gravedad, Ubicacion
+from domain.value_objects import Gravedad, OrigenTriaje, SignosVitales, Ubicacion
 
 
 @dataclass
@@ -16,6 +16,9 @@ class Emergencia:
     estado: EstadoEmergencia = field(default_factory=EstadoRecibida)
     asignada_en: datetime | None = None
     cerrada_en: datetime | None = None
+    signos_vitales: SignosVitales | None = None
+    motivo_triaje: str | None = None
+    origen_triaje: OrigenTriaje | None = None
 
     def cambiar_estado(self, nuevo_estado: EstadoEmergencia) -> None:
         self.estado = nuevo_estado
