@@ -1,9 +1,10 @@
 ﻿from datetime import datetime
 
 from domain.entidades.emergencia import Emergencia
+from domain.estrategias.despacho import EstrategiaDespacho
 from domain.eventos import EventoDominio
 from domain.puertos.salida import ObservadorEventosPort, RelojPort
-from domain.value_objects import Gravedad, Ubicacion
+from domain.value_objects import Gravedad, TipoAmbulancia, Ubicacion
 
 CENTRO = Ubicacion(4.8133, -75.6961)
 
@@ -27,6 +28,16 @@ class ObservadorEspia(ObservadorEventosPort):
 class ObservadorQueFalla(ObservadorEventosPort):
     def manejar(self, evento: EventoDominio) -> None:
         raise ValueError("fallo simulado")
+
+
+class EstrategiaSoloMedicalizada(EstrategiaDespacho):
+    """Doble de prueba: exige MEDICALIZADA y no acepta respaldo (como hará VERDE con BASICA)."""
+
+    def tipos_preferidos(self) -> set[TipoAmbulancia]:
+        return {TipoAmbulancia.MEDICALIZADA}
+
+    def acepta_respaldo(self) -> bool:
+        return False
 
 
 def hacer_emergencia(gravedad: Gravedad = Gravedad.ROJO, ubicacion: Ubicacion = CENTRO) -> Emergencia:

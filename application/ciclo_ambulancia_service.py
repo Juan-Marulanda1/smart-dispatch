@@ -2,7 +2,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from application.bus_eventos import BusEventos
-from application.puertos.entrada import CicloAmbulanciaUseCase
+from application.puertos.entrada import CicloAmbulanciaUseCase, ProcesarColaUseCase
 from domain.entidades.ambulancia import Ambulancia
 from domain.entidades.emergencia import Emergencia
 from domain.eventos import AmbulanciaLiberada, EmergenciaCerrada, EstadoAmbulanciaCambiado
@@ -16,17 +16,22 @@ Transicion = Callable[[Ambulancia, Emergencia | None, datetime], None]
 
 
 class CicloAmbulanciaService(CicloAmbulanciaUseCase):
-    """Ciclo de vida de la ambulancia. El estado decide qué pasa con la emergencia asignada."""
+    """Ciclo de vida de la ambulancia. El estado decide qué pasa con la emergencia asignada.
+
+    Al liberar una unidad o terminar su mantenimiento, vuelve a intentar atender la cola.
+    """
 
     def __init__(
         self,
         ambulancias: RepositorioAmbulanciasPort,
         emergencias: RepositorioEmergenciasPort,
+        cola: ProcesarColaUseCase,
         bus: BusEventos,
         reloj: RelojPort,
     ) -> None:
         self._ambulancias = ambulancias
         self._emergencias = emergencias
+        self._cola = cola
         self._bus = bus
         self._reloj = reloj
 
@@ -51,12 +56,14 @@ class CicloAmbulanciaService(CicloAmbulanciaUseCase):
                     ambulancia_id=ambulancia.id,
                 )
             )
+        self._cola.procesar_cola()
 
     def enviar_a_mantenimiento(self, ambulancia_id: str) -> None:
         self._aplicar(ambulancia_id, lambda a, e, t: a.enviar_a_mantenimiento())
 
     def finalizar_mantenimiento(self, ambulancia_id: str) -> None:
         self._aplicar(ambulancia_id, lambda a, e, t: a.finalizar_mantenimiento())
+        self._cola.procesar_cola()
 
     def _aplicar(
         self, ambulancia_id: str, transicion: Transicion

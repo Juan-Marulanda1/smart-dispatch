@@ -27,10 +27,20 @@ class AmbulanciaLiberada(EventoDominio):
 
 
 @dataclass(frozen=True, kw_only=True)
-class SinUnidadesDisponibles(EventoDominio):
+class EmergenciaEnEspera(EventoDominio):
     emergencia_id: str
     paciente: str
     gravedad: Gravedad
+    posicion_en_cola: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class EmergenciaAsignadaDesdeCola(EventoDominio):
+    emergencia_id: str
+    ambulancia_id: str
+    paciente: str
+    gravedad: Gravedad
+    tipo_ambulancia: TipoAmbulancia
 
 
 @dataclass(frozen=True, kw_only=True)

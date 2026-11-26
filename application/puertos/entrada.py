@@ -20,6 +20,15 @@ class ResultadoDespacho:
     ambulancia_id: str | None
 
 
+@dataclass(frozen=True)
+class PendienteDTO:
+    emergencia_id: str
+    paciente: str
+    gravedad: Gravedad
+    posicion: int
+    minutos_espera: int
+
+
 class RegistrarEmergenciaUseCase(ABC):
     @abstractmethod
     def ejecutar(self, comando: RegistrarEmergenciaComando) -> ResultadoDespacho: ...
@@ -28,6 +37,17 @@ class RegistrarEmergenciaUseCase(ABC):
 class CancelarEmergenciaUseCase(ABC):
     @abstractmethod
     def cancelar_emergencia(self, emergencia_id: str) -> None: ...
+
+
+class ProcesarColaUseCase(ABC):
+    @abstractmethod
+    def procesar_cola(self) -> list[ResultadoDespacho]:
+        """Intenta asignar las pendientes en orden de prioridad."""
+
+
+class ListarPendientesUseCase(ABC):
+    @abstractmethod
+    def ejecutar(self) -> list[PendienteDTO]: ...
 
 
 class CicloAmbulanciaUseCase(ABC):

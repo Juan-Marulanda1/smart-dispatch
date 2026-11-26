@@ -34,6 +34,10 @@ class RepositorioEmergenciasPort(ABC):
     def listar(self) -> list[Emergencia]: ...
 
     @abstractmethod
+    def listar_en_espera(self) -> list[Emergencia]:
+        """Emergencias en estado EN_ESPERA (la cola), sin ordenar."""
+
+    @abstractmethod
     def guardar(self, emergencia: Emergencia) -> None: ...
 
     @abstractmethod
