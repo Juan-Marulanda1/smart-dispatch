@@ -4,7 +4,11 @@ from application.puertos.entrada import (
     ReasignarHospitalUseCase,
     ResultadoReasignacion,
 )
-from domain.puertos.salida import RepositorioEmergenciasPort, RepositorioHospitalesPort
+from domain.puertos.salida import (
+    RepositorioEmergenciasPort,
+    RepositorioHospitalesPort,
+    UnidadDeTrabajoPort,
+)
 
 
 class HospitalService(ReasignarHospitalUseCase, LiberarCamaUseCase):
@@ -15,15 +19,18 @@ class HospitalService(ReasignarHospitalUseCase, LiberarCamaUseCase):
         emergencias: RepositorioEmergenciasPort,
         hospitales: RepositorioHospitalesPort,
         asignador: AsignadorHospital,
+        unidad_de_trabajo: UnidadDeTrabajoPort,
     ) -> None:
         self._emergencias = emergencias
         self._hospitales = hospitales
         self._asignador = asignador
+        self._uow = unidad_de_trabajo
 
     def reasignar_hospital(self, emergencia_id: str) -> ResultadoReasignacion:
-        emergencia = self._emergencias.obtener(emergencia_id)
-        destino = self._asignador.reservar(emergencia)  # valida estado y destino previo
-        self._emergencias.guardar(emergencia)
+        with self._uow:  # reserva de cama y destino de la emergencia, juntos
+            emergencia = self._emergencias.obtener(emergencia_id)
+            destino = self._asignador.reservar(emergencia)  # valida estado y destino previo
+            self._emergencias.guardar(emergencia)
         self._asignador.anunciar(emergencia, destino)
         hospital_id = destino.hospital.id if destino.hospital is not None else None
         return ResultadoReasignacion(emergencia.id, hospital_id)

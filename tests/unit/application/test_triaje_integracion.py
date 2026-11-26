@@ -34,10 +34,10 @@ def registro_completo() -> RegistroEstrategiasDespacho:
 
 @pytest.fixture
 def despacho_completo(
-    repo_ambulancias, repo_emergencias, registro_completo, asignador, triaje, politica, bus, reloj
+    repo_ambulancias, repo_emergencias, registro_completo, asignador, uow, triaje, politica, bus, reloj
 ) -> DespachoService:
     return DespachoService(
-        repo_ambulancias, repo_emergencias, registro_completo, asignador, triaje, politica, bus, reloj
+        repo_ambulancias, repo_emergencias, registro_completo, asignador, uow, triaje, politica, bus, reloj
     )
 
 

@@ -9,6 +9,7 @@ from adapters.salida.persistencia.memoria.repositorio_emergencias import (
 from adapters.salida.persistencia.memoria.repositorio_hospitales import (
     RepositorioHospitalesMemoria,
 )
+from adapters.salida.persistencia.memoria.unidad_de_trabajo import UnidadDeTrabajoMemoria
 from application.asignador_hospital import AsignadorHospital
 from application.bus_eventos import BusEventos
 from application.ciclo_ambulancia_service import CicloAmbulanciaService
@@ -103,6 +104,11 @@ def asignador(repo_hospitales, registro_hospitales, bus, reloj) -> AsignadorHosp
 
 
 @pytest.fixture
+def uow() -> UnidadDeTrabajoMemoria:
+    return UnidadDeTrabajoMemoria()
+
+
+@pytest.fixture
 def politica() -> PoliticaPrioridadCola:
     return PoliticaPrioridadCola()
 
@@ -114,25 +120,25 @@ def triaje() -> TriajeService:
 
 @pytest.fixture
 def despacho(
-    repo_ambulancias, repo_emergencias, registro, asignador, triaje, politica, bus, reloj
+    repo_ambulancias, repo_emergencias, registro, asignador, uow, triaje, politica, bus, reloj
 ) -> DespachoService:
     return DespachoService(
-        repo_ambulancias, repo_emergencias, registro, asignador, triaje, politica, bus, reloj
+        repo_ambulancias, repo_emergencias, registro, asignador, uow, triaje, politica, bus, reloj
     )
 
 
 @pytest.fixture
 def ciclo(
-    repo_ambulancias, repo_emergencias, repo_hospitales, despacho, bus, reloj
+    repo_ambulancias, repo_emergencias, repo_hospitales, uow, despacho, bus, reloj
 ) -> CicloAmbulanciaService:
     return CicloAmbulanciaService(
-        repo_ambulancias, repo_emergencias, repo_hospitales, despacho, bus, reloj
+        repo_ambulancias, repo_emergencias, repo_hospitales, uow, despacho, bus, reloj
     )
 
 
 @pytest.fixture
-def hospitales(repo_emergencias, repo_hospitales, asignador) -> HospitalService:
-    return HospitalService(repo_emergencias, repo_hospitales, asignador)
+def hospitales(repo_emergencias, repo_hospitales, asignador, uow) -> HospitalService:
+    return HospitalService(repo_emergencias, repo_hospitales, asignador, uow)
 
 
 @pytest.fixture
