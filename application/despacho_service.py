@@ -7,6 +7,7 @@ from application.puertos.entrada import (
     ResultadoDespacho,
 )
 from application.registros import RegistroEstrategiasDespacho
+from application.triaje_service import TriajeService
 from domain.entidades.ambulancia import Ambulancia
 from domain.entidades.emergencia import Emergencia
 from domain.estrategias.despacho import EstrategiaDespacho
@@ -15,6 +16,7 @@ from domain.eventos import (
     EmergenciaAsignadaDesdeCola,
     EmergenciaCancelada,
     EmergenciaEnEspera,
+    TriajeRealizado,
 )
 from domain.politicas.prioridad_cola import PoliticaPrioridadCola
 from domain.puertos.salida import (
@@ -35,6 +37,7 @@ class DespachoService(
         ambulancias: RepositorioAmbulanciasPort,
         emergencias: RepositorioEmergenciasPort,
         estrategias: RegistroEstrategiasDespacho,
+        triaje: TriajeService,
         politica_cola: PoliticaPrioridadCola,
         bus: BusEventos,
         reloj: RelojPort,
@@ -42,20 +45,36 @@ class DespachoService(
         self._ambulancias = ambulancias
         self._emergencias = emergencias
         self._estrategias = estrategias
+        self._triaje = triaje
         self._politica = politica_cola
         self._bus = bus
         self._reloj = reloj
 
     def ejecutar(self, comando: RegistrarEmergenciaComando) -> ResultadoDespacho:
-        estrategia = self._estrategias.obtener(comando.gravedad)
+        clasificacion = self._triaje.clasificar(comando.gravedad, comando.signos_vitales)
+        gravedad = clasificacion.resultado.gravedad
+        estrategia = self._estrategias.obtener(gravedad)
         ubicacion = Ubicacion(comando.latitud, comando.longitud)
         ahora = self._reloj.ahora()
         emergencia = Emergencia(
             id=self._emergencias.siguiente_id(),
             paciente=comando.paciente,
             ubicacion=ubicacion,
-            gravedad=comando.gravedad,
+            gravedad=gravedad,
             recibida_en=ahora,
+            signos_vitales=comando.signos_vitales,
+            motivo_triaje=clasificacion.resultado.motivo,
+            origen_triaje=clasificacion.origen,
+        )
+        self._bus.publicar(
+            TriajeRealizado(
+                ocurrido_en=ahora,
+                emergencia_id=emergencia.id,
+                gravedad=gravedad,
+                regla_aplicada=clasificacion.resultado.regla_aplicada,
+                motivo=clasificacion.resultado.motivo,
+                origen=clasificacion.origen,
+            )
         )
 
         unidad = self._asignar(emergencia, estrategia)
