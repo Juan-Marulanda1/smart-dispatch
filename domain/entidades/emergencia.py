@@ -1,8 +1,15 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from domain.errores import TransicionInvalidaError
 from domain.estados.estados_emergencia import EstadoEmergencia, EstadoRecibida
-from domain.value_objects import Gravedad, OrigenTriaje, SignosVitales, Ubicacion
+from domain.value_objects import (
+    Especialidad,
+    Gravedad,
+    OrigenTriaje,
+    SignosVitales,
+    Ubicacion,
+)
 
 
 @dataclass
@@ -19,6 +26,9 @@ class Emergencia:
     signos_vitales: SignosVitales | None = None
     motivo_triaje: str | None = None
     origen_triaje: OrigenTriaje | None = None
+    especialidad_requerida: Especialidad = Especialidad.GENERAL
+    hospital_destino_id: str | None = None
+    requiere_uci: bool = False
 
     def cambiar_estado(self, nuevo_estado: EstadoEmergencia) -> None:
         self.estado = nuevo_estado
@@ -30,6 +40,17 @@ class Emergencia:
         self.estado.asignar(self)
         self.ambulancia_id = ambulancia_id
         self.asignada_en = ahora
+
+    def asignar_hospital(self, hospital_id: str) -> None:
+        if not self.estado.permite_asignar_hospital():
+            raise TransicionInvalidaError(
+                f"No se puede asignar hospital: {self.id} está {self.estado.nombre.value}"
+            )
+        if self.hospital_destino_id is not None:
+            raise TransicionInvalidaError(
+                f"{self.id} ya tiene hospital asignado ({self.hospital_destino_id})"
+            )
+        self.hospital_destino_id = hospital_id
 
     def marcar_atendida(self) -> None:
         self.estado.marcar_atendida(self)

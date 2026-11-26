@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from domain.entidades.emergencia import Emergencia
+from domain.entidades.hospital import Hospital
 from domain.estados.estados_ambulancia import EstadoAmbulancia, EstadoDisponible
 from domain.value_objects import TipoAmbulancia, Ubicacion
 
@@ -30,8 +31,10 @@ class Ambulancia:
     def iniciar_traslado(self) -> None:
         self.estado.iniciar_traslado(self)
 
-    def llegar_a_hospital(self, emergencia: Emergencia | None) -> None:
-        self.estado.llegar_a_hospital(self, emergencia)
+    def llegar_a_hospital(
+        self, emergencia: Emergencia | None, hospital: Hospital | None = None
+    ) -> None:
+        self.estado.llegar_a_hospital(self, emergencia, hospital)
 
     def liberar(self, emergencia: Emergencia | None, ahora: datetime) -> None:
         self.estado.liberar(self, emergencia, ahora)

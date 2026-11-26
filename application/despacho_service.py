@@ -1,3 +1,6 @@
+from dataclasses import dataclass
+
+from application.asignador_hospital import AsignadorHospital, DestinoHospital
 from application.bus_eventos import BusEventos
 from application.puertos.entrada import (
     CancelarEmergenciaUseCase,
@@ -27,16 +30,23 @@ from domain.puertos.salida import (
 from domain.value_objects import Ubicacion
 
 
+@dataclass(frozen=True)
+class Asignacion:
+    unidad: Ambulancia
+    destino: DestinoHospital
+
+
 class DespachoService(
     RegistrarEmergenciaUseCase, CancelarEmergenciaUseCase, ProcesarColaUseCase
 ):
-    """Orquesta registro, despacho, cola de espera y cancelación de emergencias."""
+    """Orquesta registro, despacho, hospital de destino, cola y cancelación."""
 
     def __init__(
         self,
         ambulancias: RepositorioAmbulanciasPort,
         emergencias: RepositorioEmergenciasPort,
         estrategias: RegistroEstrategiasDespacho,
+        asignador_hospital: AsignadorHospital,
         triaje: TriajeService,
         politica_cola: PoliticaPrioridadCola,
         bus: BusEventos,
@@ -45,6 +55,7 @@ class DespachoService(
         self._ambulancias = ambulancias
         self._emergencias = emergencias
         self._estrategias = estrategias
+        self._hospital = asignador_hospital
         self._triaje = triaje
         self._politica = politica_cola
         self._bus = bus
@@ -65,6 +76,8 @@ class DespachoService(
             signos_vitales=comando.signos_vitales,
             motivo_triaje=clasificacion.resultado.motivo,
             origen_triaje=clasificacion.origen,
+            especialidad_requerida=comando.especialidad,
+            requiere_uci=gravedad.requiere_uci,
         )
         self._bus.publicar(
             TriajeRealizado(
@@ -77,8 +90,8 @@ class DespachoService(
             )
         )
 
-        unidad = self._asignar(emergencia, estrategia)
-        if unidad is None:
+        asignacion = self._asignar(emergencia, estrategia)
+        if asignacion is None:
             # Sin unidades: la emergencia no se pierde, queda EN_ESPERA (D7).
             emergencia.poner_en_espera()
             self._emergencias.guardar(emergencia)
@@ -93,6 +106,7 @@ class DespachoService(
             )
             return ResultadoDespacho(emergencia.id, emergencia.estado.nombre.value, None)
 
+        unidad = asignacion.unidad
         self._bus.publicar(
             AmbulanciaDespachada(
                 ocurrido_en=ahora,
@@ -103,6 +117,7 @@ class DespachoService(
                 tipo_ambulancia=unidad.tipo,
             )
         )
+        self._hospital.anunciar(emergencia, asignacion.destino)
         return ResultadoDespacho(emergencia.id, emergencia.estado.nombre.value, unidad.id)
 
     def procesar_cola(self) -> list[ResultadoDespacho]:
@@ -111,9 +126,10 @@ class DespachoService(
         resultados: list[ResultadoDespacho] = []
         for emergencia in self._politica.ordenar(self._emergencias.listar_en_espera()):
             estrategia = self._estrategias.obtener(emergencia.gravedad)
-            unidad = self._asignar(emergencia, estrategia)
-            if unidad is None:
+            asignacion = self._asignar(emergencia, estrategia)
+            if asignacion is None:
                 continue
+            unidad = asignacion.unidad
             self._bus.publicar(
                 EmergenciaAsignadaDesdeCola(
                     ocurrido_en=self._reloj.ahora(),
@@ -124,6 +140,7 @@ class DespachoService(
                     tipo_ambulancia=unidad.tipo,
                 )
             )
+            self._hospital.anunciar(emergencia, asignacion.destino)
             resultados.append(
                 ResultadoDespacho(emergencia.id, emergencia.estado.nombre.value, unidad.id)
             )
@@ -143,8 +160,11 @@ class DespachoService(
 
     def _asignar(
         self, emergencia: Emergencia, estrategia: EstrategiaDespacho
-    ) -> Ambulancia | None:
-        """Elige unidad y, si hay, asigna y persiste ambos agregados."""
+    ) -> Asignacion | None:
+        """Elige unidad y, si hay, asigna, reserva hospital y persiste los tres agregados.
+
+        La atención prehospitalaria no espera: sin cama la unidad se despacha igual.
+        """
         unidad = estrategia.seleccionar_unidad(
             emergencia, self._ambulancias.listar_disponibles()
         )
@@ -152,9 +172,10 @@ class DespachoService(
             return None
         unidad.despachar(emergencia.id)
         emergencia.asignar(unidad.id, self._reloj.ahora())
+        destino = self._hospital.reservar(emergencia)
         self._ambulancias.guardar(unidad)
         self._emergencias.guardar(emergencia)
-        return unidad
+        return Asignacion(unidad, destino)
 
     def _posicion_en_cola(self, emergencia: Emergencia) -> int:
         ordenadas = self._politica.ordenar(self._emergencias.listar_en_espera())

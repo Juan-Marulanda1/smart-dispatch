@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from domain.estados.estados_ambulancia import EstadoAmbulanciaNombre
-from domain.value_objects import Gravedad, OrigenTriaje, TipoAmbulancia
+from domain.value_objects import Especialidad, Gravedad, OrigenTriaje, TipoAmbulancia
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -69,3 +69,22 @@ class TriajeRealizado(EventoDominio):
     regla_aplicada: str
     motivo: str
     origen: OrigenTriaje
+
+
+@dataclass(frozen=True, kw_only=True)
+class HospitalAsignado(EventoDominio):
+    emergencia_id: str
+    hospital_id: str
+    hospital_nombre: str
+    ambulancia_id: str | None
+    paciente: str
+    gravedad: Gravedad
+    requiere_uci: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class SinCapacidadHospitalaria(EventoDominio):
+    emergencia_id: str
+    gravedad: Gravedad
+    especialidad: Especialidad
+    requiere_uci: bool
