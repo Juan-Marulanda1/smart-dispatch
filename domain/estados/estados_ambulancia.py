@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -6,20 +7,27 @@ from domain.errores import TransicionInvalidaError
 
 if TYPE_CHECKING:
     from domain.entidades.ambulancia import Ambulancia
+    from domain.entidades.emergencia import Emergencia
 
 
 class EstadoAmbulanciaNombre(Enum):
     DISPONIBLE = "DISPONIBLE"
     EN_CAMINO = "EN_CAMINO"
+    EN_ESCENA = "EN_ESCENA"
+    TRASLADANDO = "TRASLADANDO"
+    EN_HOSPITAL = "EN_HOSPITAL"
+    EN_MANTENIMIENTO = "EN_MANTENIMIENTO"
 
 
 class EstadoAmbulancia(ABC):
     """Patrón State: el estado actual decide qué transiciones son válidas.
 
     Problema que resuelve: evita `if estado == ...` repartidos por el código.
-    La base rechaza todas las transiciones con TransicionInvalidaError; cada
+    La base rechaza TODAS las transiciones con TransicionInvalidaError; cada
     estado concreto sobrescribe solo las que sí permite (LSP: el contrato de la
-    base ya dice que puede lanzar).
+    base ya dice que puede lanzar). Las transiciones que afectan a la emergencia
+    (`llegar_a_hospital`, `liberar`) reciben la emergencia, así el propio estado
+    decide qué le pasa, sin `if` en el servicio.
     """
 
     @property
@@ -32,8 +40,27 @@ class EstadoAmbulancia(ABC):
     def asignar(self, ambulancia: "Ambulancia") -> None:
         self._rechazar("asignar", ambulancia)
 
-    def liberar(self, ambulancia: "Ambulancia") -> None:
+    def llegar_a_escena(self, ambulancia: "Ambulancia") -> None:
+        self._rechazar("registrar llegada a escena", ambulancia)
+
+    def iniciar_traslado(self, ambulancia: "Ambulancia") -> None:
+        self._rechazar("iniciar traslado", ambulancia)
+
+    def llegar_a_hospital(
+        self, ambulancia: "Ambulancia", emergencia: "Emergencia | None"
+    ) -> None:
+        self._rechazar("registrar llegada a hospital", ambulancia)
+
+    def liberar(
+        self, ambulancia: "Ambulancia", emergencia: "Emergencia | None", ahora: datetime
+    ) -> None:
         self._rechazar("liberar", ambulancia)
+
+    def enviar_a_mantenimiento(self, ambulancia: "Ambulancia") -> None:
+        self._rechazar("enviar a mantenimiento", ambulancia)
+
+    def finalizar_mantenimiento(self, ambulancia: "Ambulancia") -> None:
+        self._rechazar("finalizar mantenimiento", ambulancia)
 
     def _rechazar(self, accion: str, ambulancia: "Ambulancia") -> None:
         raise TransicionInvalidaError(
@@ -52,11 +79,74 @@ class EstadoDisponible(EstadoAmbulancia):
     def asignar(self, ambulancia: "Ambulancia") -> None:
         ambulancia.cambiar_estado(EstadoEnCamino())
 
+    def enviar_a_mantenimiento(self, ambulancia: "Ambulancia") -> None:
+        ambulancia.cambiar_estado(EstadoEnMantenimiento())
+
 
 class EstadoEnCamino(EstadoAmbulancia):
     @property
     def nombre(self) -> EstadoAmbulanciaNombre:
         return EstadoAmbulanciaNombre.EN_CAMINO
 
-    def liberar(self, ambulancia: "Ambulancia") -> None:
+    def llegar_a_escena(self, ambulancia: "Ambulancia") -> None:
+        ambulancia.cambiar_estado(EstadoEnEscena())
+
+
+class EstadoEnEscena(EstadoAmbulancia):
+    @property
+    def nombre(self) -> EstadoAmbulanciaNombre:
+        return EstadoAmbulanciaNombre.EN_ESCENA
+
+    def iniciar_traslado(self, ambulancia: "Ambulancia") -> None:
+        ambulancia.cambiar_estado(EstadoTrasladando())
+
+    def liberar(self, ambulancia, emergencia, ahora) -> None:
+        # Atendido en sitio: la emergencia pasa por ATENDIDA y se cierra.
+        emergencia.marcar_atendida()
+        emergencia.cerrar(ahora)
         ambulancia.cambiar_estado(EstadoDisponible())
+
+
+class EstadoTrasladando(EstadoAmbulancia):
+    @property
+    def nombre(self) -> EstadoAmbulanciaNombre:
+        return EstadoAmbulanciaNombre.TRASLADANDO
+
+    def llegar_a_hospital(self, ambulancia, emergencia) -> None:
+        # Fase 5: aquí la ubicación de la ambulancia pasa a ser la del hospital.
+        emergencia.marcar_atendida()
+        ambulancia.cambiar_estado(EstadoEnHospital())
+
+
+class EstadoEnHospital(EstadoAmbulancia):
+    @property
+    def nombre(self) -> EstadoAmbulanciaNombre:
+        return EstadoAmbulanciaNombre.EN_HOSPITAL
+
+    def liberar(self, ambulancia, emergencia, ahora) -> None:
+        emergencia.cerrar(ahora)
+        ambulancia.cambiar_estado(EstadoDisponible())
+
+
+class EstadoEnMantenimiento(EstadoAmbulancia):
+    @property
+    def nombre(self) -> EstadoAmbulanciaNombre:
+        return EstadoAmbulanciaNombre.EN_MANTENIMIENTO
+
+    def finalizar_mantenimiento(self, ambulancia: "Ambulancia") -> None:
+        ambulancia.cambiar_estado(EstadoDisponible())
+
+
+_ESTADOS: dict[EstadoAmbulanciaNombre, type[EstadoAmbulancia]] = {
+    EstadoAmbulanciaNombre.DISPONIBLE: EstadoDisponible,
+    EstadoAmbulanciaNombre.EN_CAMINO: EstadoEnCamino,
+    EstadoAmbulanciaNombre.EN_ESCENA: EstadoEnEscena,
+    EstadoAmbulanciaNombre.TRASLADANDO: EstadoTrasladando,
+    EstadoAmbulanciaNombre.EN_HOSPITAL: EstadoEnHospital,
+    EstadoAmbulanciaNombre.EN_MANTENIMIENTO: EstadoEnMantenimiento,
+}
+
+
+def estado_ambulancia_desde_nombre(nombre: EstadoAmbulanciaNombre) -> EstadoAmbulancia:
+    """Reconstruye el estado desde su nombre (lo usará SQLite en la Fase 6), sin `if`."""
+    return _ESTADOS[nombre]()

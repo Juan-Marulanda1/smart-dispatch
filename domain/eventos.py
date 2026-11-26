@@ -3,6 +3,7 @@ El texto lo arma cada adaptador que los consume."""
 from dataclasses import dataclass
 from datetime import datetime
 
+from domain.estados.estados_ambulancia import EstadoAmbulanciaNombre
 from domain.value_objects import Gravedad, TipoAmbulancia
 
 
@@ -30,3 +31,22 @@ class SinUnidadesDisponibles(EventoDominio):
     emergencia_id: str
     paciente: str
     gravedad: Gravedad
+
+
+@dataclass(frozen=True, kw_only=True)
+class EstadoAmbulanciaCambiado(EventoDominio):
+    ambulancia_id: str
+    estado_anterior: EstadoAmbulanciaNombre
+    estado_nuevo: EstadoAmbulanciaNombre
+
+
+@dataclass(frozen=True, kw_only=True)
+class EmergenciaCerrada(EventoDominio):
+    emergencia_id: str
+    ambulancia_id: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class EmergenciaCancelada(EventoDominio):
+    emergencia_id: str
+    paciente: str
