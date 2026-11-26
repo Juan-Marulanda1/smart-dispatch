@@ -142,5 +142,7 @@ def hospitales(repo_emergencias, repo_hospitales, asignador, uow) -> HospitalSer
 
 
 @pytest.fixture
-def consultas(repo_emergencias, repo_hospitales, politica, reloj) -> ConsultasService:
-    return ConsultasService(repo_emergencias, repo_hospitales, politica, reloj)
+def consultas(repo_emergencias, repo_hospitales, repo_ambulancias, politica, reloj) -> ConsultasService:
+    return ConsultasService(
+        repo_emergencias, repo_hospitales, repo_ambulancias, politica, reloj
+    )

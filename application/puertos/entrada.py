@@ -1,9 +1,18 @@
 """Puertos de entrada: lo único que conocen los adaptadores primarios (consola, API)."""
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import datetime
 
+from domain.estados.estados_ambulancia import EstadoAmbulanciaNombre
+from domain.estados.estados_emergencia import EstadoEmergenciaNombre
 from domain.triaje.reglas import ResultadoTriaje
-from domain.value_objects import Especialidad, Gravedad, SignosVitales
+from domain.value_objects import (
+    Especialidad,
+    Gravedad,
+    OrigenTriaje,
+    SignosVitales,
+    TipoAmbulancia,
+)
 
 
 @dataclass(frozen=True)
@@ -49,6 +58,35 @@ class PendienteDTO:
     minutos_espera: int
 
 
+@dataclass(frozen=True)
+class EmergenciaDTO:
+    id: str
+    paciente: str
+    latitud: float
+    longitud: float
+    gravedad: Gravedad
+    estado: EstadoEmergenciaNombre
+    ambulancia_id: str | None
+    hospital_destino_id: str | None
+    especialidad_requerida: Especialidad
+    requiere_uci: bool
+    motivo_triaje: str | None
+    origen_triaje: OrigenTriaje | None
+    recibida_en: datetime
+    asignada_en: datetime | None
+    cerrada_en: datetime | None
+
+
+@dataclass(frozen=True)
+class AmbulanciaDTO:
+    id: str
+    tipo: TipoAmbulancia
+    latitud: float
+    longitud: float
+    estado: EstadoAmbulanciaNombre
+    emergencia_asignada_id: str | None
+
+
 class RegistrarEmergenciaUseCase(ABC):
     @abstractmethod
     def ejecutar(self, comando: RegistrarEmergenciaComando) -> ResultadoDespacho: ...
@@ -86,6 +124,29 @@ class LiberarCamaUseCase(ABC):
 class ListarHospitalesUseCase(ABC):
     @abstractmethod
     def listar_hospitales(self) -> list[HospitalDTO]: ...
+
+    @abstractmethod
+    def obtener_hospital(self, hospital_id: str) -> HospitalDTO: ...
+
+
+class ConsultarEmergenciasUseCase(ABC):
+    @abstractmethod
+    def listar_emergencias(
+        self, estado: EstadoEmergenciaNombre | None = None
+    ) -> list[EmergenciaDTO]: ...
+
+    @abstractmethod
+    def obtener_emergencia(self, emergencia_id: str) -> EmergenciaDTO: ...
+
+
+class ConsultarAmbulanciasUseCase(ABC):
+    @abstractmethod
+    def listar_ambulancias(
+        self, estado: EstadoAmbulanciaNombre | None = None
+    ) -> list[AmbulanciaDTO]: ...
+
+    @abstractmethod
+    def obtener_ambulancia(self, ambulancia_id: str) -> AmbulanciaDTO: ...
 
 
 class ListarPendientesUseCase(ABC):
