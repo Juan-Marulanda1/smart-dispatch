@@ -36,6 +36,8 @@ from application.hospital_service import HospitalService
 from application.puertos.entrada import (
     CancelarEmergenciaUseCase,
     CicloAmbulanciaUseCase,
+    ConsultarAmbulanciasUseCase,
+    ConsultarEmergenciasUseCase,
     EvaluarTriajeUseCase,
     LiberarCamaUseCase,
     ListarHospitalesUseCase,
@@ -90,6 +92,8 @@ class Sistema:
     reasignar_hospital: ReasignarHospitalUseCase
     liberar_cama: LiberarCamaUseCase
     listar_hospitales: ListarHospitalesUseCase
+    consultar_emergencias: ConsultarEmergenciasUseCase
+    consultar_ambulancias: ConsultarAmbulanciasUseCase
     bus: BusEventos
 
 
@@ -194,7 +198,9 @@ def construir_sistema(
     hospitales = HospitalService(
         repos.emergencias, repos.hospitales, asignador, repos.unidad_de_trabajo
     )
-    consultas = ConsultasService(repos.emergencias, repos.hospitales, politica_cola, reloj)
+    consultas = ConsultasService(
+        repos.emergencias, repos.hospitales, repos.ambulancias, politica_cola, reloj
+    )
     return Sistema(
         registrar_emergencia=despacho,
         cancelar_emergencia=despacho,
@@ -207,5 +213,7 @@ def construir_sistema(
         reasignar_hospital=hospitales,
         liberar_cama=hospitales,
         listar_hospitales=consultas,
+        consultar_emergencias=consultas,
+        consultar_ambulancias=consultas,
         bus=bus,
     )
