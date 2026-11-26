@@ -2,6 +2,7 @@ import copy
 
 from domain.entidades.emergencia import Emergencia
 from domain.errores import RecursoNoEncontradoError
+from domain.estados.estados_emergencia import EstadoEmergenciaNombre
 from domain.puertos.salida import RepositorioEmergenciasPort
 
 
@@ -20,6 +21,11 @@ class RepositorioEmergenciasMemoria(RepositorioEmergenciasPort):
 
     def listar(self) -> list[Emergencia]:
         return [copy.deepcopy(e) for e in self._storage.values()]
+
+    def listar_en_espera(self) -> list[Emergencia]:
+        return [
+            e for e in self.listar() if e.estado.nombre is EstadoEmergenciaNombre.EN_ESPERA
+        ]
 
     def guardar(self, emergencia: Emergencia) -> None:
         self._storage[emergencia.id] = copy.deepcopy(emergencia)
