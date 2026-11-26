@@ -62,6 +62,6 @@ def despacho(repo_ambulancias, repo_emergencias, registro, bus, reloj) -> Despac
 
 
 @pytest.fixture
-def ciclo(repo_ambulancias, bus, reloj) -> CicloAmbulanciaService:
-    return CicloAmbulanciaService(repo_ambulancias, bus, reloj)
+def ciclo(repo_ambulancias, repo_emergencias, bus, reloj) -> CicloAmbulanciaService:
+    return CicloAmbulanciaService(repo_ambulancias, repo_emergencias, bus, reloj)
 
