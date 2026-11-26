@@ -1,31 +1,9 @@
 """Composition root: único lugar que conoce las clases concretas y arma todo por inyección."""
 import os
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from adapters.salida.notificacion.auditoria_log import AuditoriaLogAdapter
 from adapters.salida.notificacion.hospital_notificador import HospitalNotificadorAdapter
-from adapters.salida.persistencia.memoria.repositorio_ambulancias import (
-    RepositorioAmbulanciasMemoria,
-)
-from adapters.salida.persistencia.memoria.repositorio_emergencias import (
-    RepositorioEmergenciasMemoria,
-)
-from adapters.salida.persistencia.memoria.repositorio_hospitales import (
-    RepositorioHospitalesMemoria,
-)
-from adapters.salida.persistencia.memoria.unidad_de_trabajo import UnidadDeTrabajoMemoria
-from adapters.salida.persistencia.sqlite.conexion import crear_conexion
-from adapters.salida.persistencia.sqlite.repositorio_ambulancias import (
-    RepositorioAmbulanciasSqlite,
-)
-from adapters.salida.persistencia.sqlite.repositorio_emergencias import (
-    RepositorioEmergenciasSqlite,
-)
-from adapters.salida.persistencia.sqlite.repositorio_hospitales import (
-    RepositorioHospitalesSqlite,
-)
-from adapters.salida.persistencia.sqlite.unidad_de_trabajo import UnidadDeTrabajoSqlite
 from adapters.salida.reloj_sistema import RelojSistemaAdapter
 from application.asignador_hospital import AsignadorHospital
 from application.bus_eventos import BusEventos
@@ -47,8 +25,8 @@ from application.puertos.entrada import (
 )
 from application.registros import RegistroEstrategiasDespacho, RegistroEstrategiasHospital
 from application.triaje_service import TriajeService
-from datos_iniciales import flota_inicial, hospitales_iniciales
 from domain.errores import DatosInvalidosError
+from fabricas_persistencia import FABRICAS_PERSISTENCIA
 from domain.estrategias.despacho import (
     EstrategiaCodigoAmarillo,
     EstrategiaCodigoNegro,
@@ -61,13 +39,7 @@ from domain.estrategias.seleccion_hospital import (
     SinHospitalDestino,
 )
 from domain.politicas.prioridad_cola import PoliticaPrioridadCola
-from domain.puertos.salida import (
-    RelojPort,
-    RepositorioAmbulanciasPort,
-    RepositorioEmergenciasPort,
-    RepositorioHospitalesPort,
-    UnidadDeTrabajoPort,
-)
+from domain.puertos.salida import RelojPort
 from domain.triaje.reglas import (
     ReglaFrecuenciaCardiacaAlterada,
     ReglaFrecuenciaCardiacaCritica,
@@ -95,47 +67,6 @@ class Sistema:
     consultar_emergencias: ConsultarEmergenciasUseCase
     consultar_ambulancias: ConsultarAmbulanciasUseCase
     bus: BusEventos
-
-
-@dataclass
-class Repositorios:
-    ambulancias: RepositorioAmbulanciasPort
-    emergencias: RepositorioEmergenciasPort
-    hospitales: RepositorioHospitalesPort
-    unidad_de_trabajo: UnidadDeTrabajoPort
-
-
-def _repos_memoria(ruta_db: str) -> Repositorios:
-    return Repositorios(
-        RepositorioAmbulanciasMemoria(flota_inicial()),
-        RepositorioEmergenciasMemoria(),
-        RepositorioHospitalesMemoria(hospitales_iniciales()),
-        UnidadDeTrabajoMemoria(),
-    )
-
-
-def _repos_sqlite(ruta_db: str) -> Repositorios:
-    conexion = crear_conexion(ruta_db)
-    ambulancias = RepositorioAmbulanciasSqlite(conexion)
-    hospitales = RepositorioHospitalesSqlite(conexion)
-    if not ambulancias.listar():  # base vacía: se siembra con los datos iniciales
-        for ambulancia in flota_inicial():
-            ambulancias.guardar(ambulancia)
-    if not hospitales.listar():
-        for hospital in hospitales_iniciales():
-            hospitales.guardar(hospital)
-    return Repositorios(
-        ambulancias,
-        RepositorioEmergenciasSqlite(conexion),
-        hospitales,
-        UnidadDeTrabajoSqlite(conexion),
-    )
-
-
-_FABRICAS_PERSISTENCIA: dict[str, Callable[[str], Repositorios]] = {
-    "memoria": _repos_memoria,
-    "sqlite": _repos_sqlite,
-}
 
 
 def construir_cadena_triaje() -> ReglaTriaje:
@@ -166,7 +97,7 @@ def construir_sistema(
     persistencia = persistencia or os.environ.get("SMART_DISPATCH_PERSISTENCIA", "memoria")
     ruta_db = ruta_db or os.environ.get("SMART_DISPATCH_DB", "smart_dispatch.db")
     try:
-        fabrica = _FABRICAS_PERSISTENCIA[persistencia]
+        fabrica = FABRICAS_PERSISTENCIA[persistencia]
     except KeyError:
         raise DatosInvalidosError(f"Persistencia no soportada: {persistencia}") from None
     repos = fabrica(ruta_db)

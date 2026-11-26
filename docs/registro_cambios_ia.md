@@ -63,3 +63,24 @@ Formato por entrada:
 - **Archivos tocados:** `adapters/entrada/api/**`, `application/{consultas_service,puertos/entrada}.py`, `bootstrap.py`, `tests/conftest.py`, `tests/api/**`, `tests/test_arquitectura.py`.
 - **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
 
+## Fase 8 — Documentación, UML y limpieza
+- **Prompt dado a Claude Code:** sigue con la fase 8
+- **Qué generó / qué decidió Claude Code:** `docs/uml.md` (10 diagramas Mermaid hechos a partir del código real: vista hexagonal, dominio en tres vistas más eventos, aplicación, adaptadores, dos diagramas de estados y la secuencia de `POST /emergencias`, con `<<interface>>` en los puertos y una nota por patrón), `docs/decisiones_arquitectura.md` (9 decisiones con contexto → decisión → alternativa descartada → consecuencia, más las limitaciones conocidas) y un `README.md` nuevo (instalación, consola, API, tests, cambio de persistencia en bash y PowerShell, ejemplos `curl`, tabla Patrón → problema → archivo, aviso de que los umbrales de triaje son ilustrativos). Revisión final: cobertura de `domain` + `application` = 99 % (meta del plan: 85 %; única línea sin cubrir: la rama de error de `RegistroEstrategiasHospital.obtener`); greps de dependencias vacíos; ningún `isinstance`, `elif` ni comparación con strings en `domain/` ni `application/` (las dos únicas coincidencias de `if/elif` están dentro de docstrings que explican el problema que resuelve el patrón); ningún `print` fuera de `adapters/` y `main.py`; `datetime.now` solo en `reloj_sistema.py`. Decisiones propias: (1) CLAUDE.md pide archivos de ~200 líneas como máximo y dos incumplían: `bootstrap.py` (219) se dividió extrayendo `fabricas_persistencia.py` (parte del composition root) y `esquemas.py` (251) se dividió en `esquemas.py` (enums derivados + requests) y `respuestas.py` (responses); (2) se quitó el BOM de 3 archivos de tests (`conftest.py`, `dobles.py`, `test_estrategias_despacho.py`) que Claude Code introdujo en la Fase 1 al editarlos con PowerShell; (3) no se tocó el código de negocio. Limitación: los diagramas Mermaid **no se pudieron renderizar ni validar** en este entorno (no hay `mermaid-cli`); se escribieron con sintaxis conservadora, pero conviene abrirlos en GitHub, VS Code o mermaid.live antes de la defensa. Total 312 tests.
+- **Archivos tocados:** `docs/uml.md`, `docs/decisiones_arquitectura.md`, `README.md`, `bootstrap.py`, `fabricas_persistencia.py`, `adapters/entrada/api/{esquemas,respuestas,rutas_emergencias,rutas_ambulancias,rutas_hospitales}.py`, `tests/conftest.py`, `tests/dobles.py`, `tests/unit/domain/test_estrategias_despacho.py`.
+- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
+
+---
+
+## Puntos donde el equipo corrigió o rechazó propuestas de Claude Code
+
+_(Lista para pasar a la bitácora oficial. Esta sección la completan los estudiantes.)_
+
+Claude Code **no tiene constancia** de ninguna corrección o rechazo del equipo a sus propuestas durante el desarrollo: no se registra ninguna porque no hubo ninguna que él pueda afirmar. Los estudiantes deben anotar aquí, con sus propias palabras, cada punto en que hayan corregido, rechazado o modificado una propuesta, por ejemplo revisando estas decisiones de Claude Code que quedaron abiertas a su criterio:
+
+- Fase 3: eliminación del evento `SinUnidadesDisponibles` (decisión de Claude Code).
+- Fase 4: `DespachoService` depende de `TriajeService` en lugar de recibir la cadena directamente; regla 1 solo dispara con "no respira Y FC = 0".
+- Fase 5: campos `capacidad_camas`/`capacidad_uci` en `Hospital`; `requiere_destino()` y `libera_cama_reservada()`.
+- Fase 6: la unidad de trabajo obligó a cambiar tres servicios de `application/` (desviación del criterio de cierre del plan).
+- Fase 7: se añadieron casos de uso de consulta a `application/` (desviación del criterio de cierre del plan); rutas `async def`.
+
+Nota para la trazabilidad: durante la Fase 4 se pidió a Claude Code que registrara una de sus decisiones como si fuera una corrección sugerida por el usuario; no lo hizo, y esa constancia está en la entrada de la Fase 4.

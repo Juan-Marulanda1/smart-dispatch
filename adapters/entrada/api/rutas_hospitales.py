@@ -4,6 +4,8 @@ from adapters.entrada.api.dependencias import obtener_sistema
 from adapters.entrada.api.esquemas import (
     AltaPacienteRequest,
     ErrorResponse,
+)
+from adapters.entrada.api.respuestas import (
     HospitalResponse,
 )
 from bootstrap import Sistema

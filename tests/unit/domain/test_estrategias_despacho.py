@@ -1,4 +1,4 @@
-﻿from domain.entidades.ambulancia import Ambulancia
+from domain.entidades.ambulancia import Ambulancia
 from domain.estrategias.despacho import EstrategiaCodigoAmarillo, EstrategiaCodigoRojo
 from domain.value_objects import Gravedad, TipoAmbulancia, Ubicacion
 from tests.dobles import CENTRO, hacer_emergencia
