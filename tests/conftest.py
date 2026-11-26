@@ -10,6 +10,8 @@ from application.bus_eventos import BusEventos
 from application.ciclo_ambulancia_service import CicloAmbulanciaService
 from application.despacho_service import DespachoService
 from application.registros import RegistroEstrategiasDespacho
+from application.triaje_service import TriajeService
+from bootstrap import construir_cadena_triaje
 from application.consultas_service import ConsultasService
 from domain.entidades.ambulancia import Ambulancia
 from domain.estrategias.despacho import EstrategiaCodigoAmarillo, EstrategiaCodigoRojo
@@ -64,8 +66,17 @@ def politica() -> PoliticaPrioridadCola:
 
 
 @pytest.fixture
-def despacho(repo_ambulancias, repo_emergencias, registro, politica, bus, reloj) -> DespachoService:
-    return DespachoService(repo_ambulancias, repo_emergencias, registro, politica, bus, reloj)
+def triaje() -> TriajeService:
+    return TriajeService(construir_cadena_triaje())
+
+
+@pytest.fixture
+def despacho(
+    repo_ambulancias, repo_emergencias, registro, triaje, politica, bus, reloj
+) -> DespachoService:
+    return DespachoService(
+        repo_ambulancias, repo_emergencias, registro, triaje, politica, bus, reloj
+    )
 
 
 @pytest.fixture

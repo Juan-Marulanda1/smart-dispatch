@@ -48,3 +48,23 @@ class EstrategiaCodigoAmarillo(EstrategiaDespacho):
 
     def tipos_preferidos(self) -> set[TipoAmbulancia]:
         return {TipoAmbulancia.BASICA}
+
+
+class EstrategiaCodigoVerde(EstrategiaDespacho):
+    """Solo BASICA y sin respaldo: nunca consume una medicalizada."""
+
+    def tipos_preferidos(self) -> set[TipoAmbulancia]:
+        return {TipoAmbulancia.BASICA}
+
+    def acepta_respaldo(self) -> bool:
+        return False
+
+
+class EstrategiaCodigoNegro(EstrategiaDespacho):
+    """Solo BASICA y sin respaldo; por Gravedad.prioridad queda al final de la cola."""
+
+    def tipos_preferidos(self) -> set[TipoAmbulancia]:
+        return {TipoAmbulancia.BASICA}
+
+    def acepta_respaldo(self) -> bool:
+        return False

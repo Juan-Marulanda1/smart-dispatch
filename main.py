@@ -1,7 +1,7 @@
 from application.puertos.entrada import RegistrarEmergenciaComando
 from bootstrap import construir_sistema
 from domain.errores import ErrorDominio
-from domain.value_objects import Gravedad
+from domain.value_objects import Gravedad, NivelConsciencia, SignosVitales
 
 
 def main() -> None:
@@ -53,6 +53,26 @@ def main() -> None:
     sistema.ciclo_ambulancia.registrar_llegada_a_escena("AMB-01")
     sistema.ciclo_ambulancia.liberar("AMB-01")
     print(f"  Pendientes restantes: {len(sistema.listar_pendientes.ejecutar())}")
+
+    print("\n--- Triaje automático (previsualización, no registra nada) ---")
+    ejemplos = {
+        "Inconsciente con sangrado": SignosVitales(
+            True, 90, 95, NivelConsciencia.NO_RESPONDE, sangrado_activo=True
+        ),
+        "No puede caminar": SignosVitales(True, 80, 97, NivelConsciencia.ALERTA, puede_caminar=False),
+        "Paciente estable": SignosVitales(True, 75, 98, NivelConsciencia.ALERTA),
+        "Sin pulso ni respiración": SignosVitales(False, 0, 0, NivelConsciencia.NO_RESPONDE),
+    }
+    for nombre, signos in ejemplos.items():
+        r = sistema.evaluar_triaje.ejecutar(signos)
+        print(f"  {nombre}: {r.gravedad.name} ({r.regla_aplicada}: {r.motivo})")
+
+    print("\n--- Registrando una emergencia solo con signos vitales ---")
+    sistema.registrar_emergencia.ejecutar(
+        RegistrarEmergenciaComando(
+            "Sofía Vélez", 4.8120, -75.7000, signos_vitales=ejemplos["No puede caminar"]
+        )
+    )
 
 
 if __name__ == "__main__":
