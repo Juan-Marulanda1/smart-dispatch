@@ -53,6 +53,36 @@ uvicorn adapters.entrada.api.app:app --reload
 
 Los observadores de consola (hospital y auditoría) también se ven en la terminal de uvicorn.
 
+### Frontend web (React)
+
+Es un cliente separado que solo consume la API. Requiere Node 18 o superior y la API corriendo.
+
+```bash
+# terminal 1 (raíz del proyecto)
+uvicorn adapters.entrada.api.app:app --reload
+
+# terminal 2
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+npm test           # tests del frontend (Vitest)
+```
+
+| Variable | Dónde | Para qué | Por defecto |
+|---|---|---|---|
+| `SMART_DISPATCH_CORS` | API | Orígenes que pueden llamar a la API desde el navegador (separados por coma) | `http://localhost:5173,http://127.0.0.1:5173` |
+| `VITE_API_URL` | `frontend/.env` | URL de la API (ver `frontend/.env.example`) | `http://localhost:8000` |
+
+Pantallas: mapa en vivo de Pereira (ambulancias por estado, emergencias por gravedad y
+hospitales; un clic en el mapa toma la ubicación), registro de emergencias con gravedad manual o
+signos vitales (con vista previa del triaje), cola de pendientes, transiciones de cada
+ambulancia, detalle de la emergencia (cancelar y buscar hospital) y capacidad de los hospitales
+con altas. Se refresca cada 3 s. Toda regla de negocio la decide el servidor: si una acción no
+es válida, la interfaz muestra el `detalle` del 409.
+
+Demo sugerida: registrar 7 emergencias (se ocupa la flota); la 8.ª queda en la cola; llevar una
+ambulancia a escena y liberarla: la pendiente se asigna sola.
+
 ### Tests
 
 ```bash

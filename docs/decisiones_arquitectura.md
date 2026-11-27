@@ -125,10 +125,30 @@ Los diagramas están en [uml.md](uml.md) y el historial de cómo se construyó, 
   carga real). Si se necesitara concurrencia, habría que revisar esta decisión y la unidad de
   trabajo.
 
+## 10. Frontend como cliente separado, con CORS y refresco periódico
+
+- **Contexto.** Se necesitaba una interfaz visual interactiva sin degradar la arquitectura ni
+  duplicar reglas de negocio.
+- **Decisión.** Una aplicación React (Vite, JavaScript) en `frontend/`, que solo habla HTTP/JSON
+  con la API de la Fase 7. El backend solo cambió en su adaptador: `CORSMiddleware` en
+  `adapters/entrada/api/app.py`, con orígenes configurables (`SMART_DISPATCH_CORS`). En el
+  cliente, `src/api/cliente.js` es el único que hace `fetch`; colores, etiquetas y botones salen de
+  diccionarios (`src/dominio/presentacion.js`), no de `if`/`switch` por tipo; la API se inyecta
+  por contexto de React. Los datos se refrescan cada 3 s y tras cada acción.
+- **Alternativas descartadas.** HTML servido por FastAPI (mezcla cliente y servidor en el mismo
+  proceso y oculta el modelo cliente-servidor); Streamlit (rápido, pero poco interactivo y
+  ejecuta la vista en el servidor); WebSocket/SSE para tiempo real (más piezas para un proyecto
+  académico; queda como mejora futura: un observador más del bus de eventos que empuje cambios).
+- **Consecuencia.** `domain/` y `application/` no cambiaron. Hay que levantar dos procesos (API y
+  Vite). El refresco por consulta periódica genera tráfico aunque no haya cambios, y los botones
+  por estado son una pista de interfaz: la validez real de cada transición la decide el patrón
+  State en el servidor (responde 409 si no aplica).
+
 ## Limitaciones conocidas (resumen)
 
 - La unidad de trabajo en memoria no deshace nada (ver decisión 7).
 - La concurrencia real no está soportada (decisión 9).
+- El frontend refresca por consulta periódica, no por eventos empujados (decisión 10).
 - Sin migraciones de esquema SQLite.
 - Los umbrales de triaje son ilustrativos y **no** son criterio clínico.
 - El envejecimiento de prioridad de la cola no está implementado.

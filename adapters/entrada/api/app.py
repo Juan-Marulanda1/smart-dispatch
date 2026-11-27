@@ -1,4 +1,7 @@
+import os
+
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from adapters.entrada.api import rutas_ambulancias, rutas_emergencias, rutas_hospitales
 from adapters.entrada.api.manejo_errores import registrar_manejadores
@@ -14,12 +17,27 @@ aplicación; no contiene reglas de negocio. Errores de dominio: `404` recurso no
 Los umbrales de triaje son **ilustrativos** (académicos), no criterio clínico.
 """
 
+ORIGENES_POR_DEFECTO = "http://localhost:5173,http://127.0.0.1:5173"
 
-def crear_app(sistema: Sistema | None = None) -> FastAPI:
+
+def origenes_permitidos(valor: str | None = None) -> list[str]:
+    """Orígenes del frontend (Fase 9) que pueden llamar a la API desde el navegador.
+    Se leen de SMART_DISPATCH_CORS, separados por coma."""
+    crudo = valor if valor is not None else os.environ.get("SMART_DISPATCH_CORS", ORIGENES_POR_DEFECTO)
+    return [o.strip() for o in crudo.split(",") if o.strip()]
+
+
+def crear_app(sistema: Sistema | None = None, origenes: list[str] | None = None) -> FastAPI:
     """Si no recibe `sistema`, lo arma con la configuración del entorno
     (SMART_DISPATCH_PERSISTENCIA / SMART_DISPATCH_DB)."""
     app = FastAPI(title="Smart Dispatch", version="2.0.0", description=DESCRIPCION)
     app.state.sistema = sistema if sistema is not None else construir_sistema()
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origenes if origenes is not None else origenes_permitidos(),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
     registrar_manejadores(app)
     app.include_router(rutas_emergencias.router)
     app.include_router(rutas_emergencias.router_triaje)
