@@ -1,3 +1,5 @@
+from contextlib import closing
+
 import pytest
 
 from adapters.salida.persistencia.sqlite.conexion import crear_conexion
@@ -59,8 +61,8 @@ def test_la_base_vacia_se_siembra_una_sola_vez(tmp_path):
     sistema_sqlite(ruta)
     segundo = sistema_sqlite(ruta)
     assert len(segundo.listar_hospitales.listar_hospitales()) == len(hospitales_iniciales())
-    conexion = crear_conexion(ruta)
-    assert len(RepositorioAmbulanciasSqlite(conexion).listar()) == len(flota_inicial())
+    with closing(crear_conexion(ruta)) as conexion:
+        assert len(RepositorioAmbulanciasSqlite(conexion).listar()) == len(flota_inicial())
 
 
 def test_las_camas_reservadas_persisten(tmp_path):
@@ -98,9 +100,10 @@ class _EmergenciasQueFalla(RepositorioEmergenciasSqlite):
 
 
 def test_un_fallo_a_mitad_del_despacho_deshace_los_tres_agregados(
-    tmp_path, registro, registro_hospitales, triaje, politica, bus, reloj
+    request, tmp_path, registro, registro_hospitales, triaje, politica, bus, reloj
 ):
     conexion = crear_conexion(tmp_path / "atomico.db")
+    request.addfinalizer(conexion.close)
     ambulancias = RepositorioAmbulanciasSqlite(conexion)
     hospitales = RepositorioHospitalesSqlite(conexion)
     for a in flota_inicial():

@@ -26,7 +26,7 @@ from adapters.salida.persistencia.sqlite.unidad_de_trabajo import UnidadDeTrabaj
 
 
 def _memoria(tmp_path):
-    return (
+    yield (
         RepositorioAmbulanciasMemoria(),
         RepositorioEmergenciasMemoria(),
         RepositorioHospitalesMemoria(),
@@ -36,17 +36,20 @@ def _memoria(tmp_path):
 
 def _sqlite(tmp_path):
     conexion = crear_conexion(tmp_path / "contrato.db")
-    return (
-        RepositorioAmbulanciasSqlite(conexion),
-        RepositorioEmergenciasSqlite(conexion),
-        RepositorioHospitalesSqlite(conexion),
-        UnidadDeTrabajoSqlite(conexion),
-    )
+    try:
+        yield (
+            RepositorioAmbulanciasSqlite(conexion),
+            RepositorioEmergenciasSqlite(conexion),
+            RepositorioHospitalesSqlite(conexion),
+            UnidadDeTrabajoSqlite(conexion),
+        )
+    finally:
+        conexion.close()
 
 
 @pytest.fixture(params=[_memoria, _sqlite], ids=["memoria", "sqlite"])
 def repos(request, tmp_path):
-    return request.param(tmp_path)
+    yield from request.param(tmp_path)
 
 
 @pytest.fixture

@@ -69,6 +69,12 @@ Formato por entrada:
 - **Archivos tocados:** `docs/uml.md`, `docs/decisiones_arquitectura.md`, `README.md`, `bootstrap.py`, `fabricas_persistencia.py`, `adapters/entrada/api/{esquemas,respuestas,rutas_emergencias,rutas_ambulancias,rutas_hospitales}.py`, `tests/conftest.py`, `tests/dobles.py`, `tests/unit/domain/test_estrategias_despacho.py`.
 - **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
 
+## Post-fase 8 — Tests adicionales (Juan Manuel Castaño)
+- **Prompt dado a Claude Code:** pedir aportes reales a nombre propio; se eligió "Más tests".
+- **Qué generó / qué decidió Claude Code:** `tests/unit/application/test_registros.py` (estrategia correcta por gravedad, registro vacío o incompleto lanza `TriajeNoSoportadoError` y no `KeyError`, re-registrar reemplaza) y `tests/unit/adapters/test_reloj_sistema.py` (implementa `RelojPort` y devuelve la hora actual). Con eso, `domain` + `application` + `adapters` quedan al 100 % de cobertura. Además, los fixtures de contrato y los tests de integración SQLite ahora cierran las conexiones que abren: los `ResourceWarning` bajan de 55 a 33. Los que quedan vienen de `construir_sistema` en los tests de API e integración, que no expone la conexión para cerrarla. No se tocó el código de producción. Total 323 tests.
+- **Archivos tocados:** `tests/unit/application/test_registros.py`, `tests/unit/adapters/test_reloj_sistema.py`, `tests/contrato/conftest.py`, `tests/integracion/test_sqlite_sistema.py`, `docs/registro_cambios_ia.md`.
+- **Auditoría del equipo:** _(PENDIENTE — la escribe el estudiante)_
+
 ---
 
 ## Puntos donde el equipo corrigió o rechazó propuestas de Claude Code
