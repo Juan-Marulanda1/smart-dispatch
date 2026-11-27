@@ -75,6 +75,31 @@ Formato por entrada:
 - **Archivos tocados:** `tests/unit/application/test_registros.py`, `tests/unit/adapters/test_reloj_sistema.py`, `tests/contrato/conftest.py`, `tests/integracion/test_sqlite_sistema.py`, `docs/registro_cambios_ia.md`.
 - **Auditoría del equipo:** _(PENDIENTE — la escribe el estudiante)_
 
+## Fase 9 — Frontend web (React + JavaScript)
+- **Prompt dado a Claude Code:** "arma el plan de la fase 9 para el desarrollo frontend del proyecto usando react y js" (el plan se agregó a `PLAN_IMPLEMENTACION.md` en un commit aparte) y luego "arranca con la fase 9".
+- **Qué generó / qué decidió Claude Code:** Backend: `CORSMiddleware` en `adapters/entrada/api/app.py`, con los orígenes en `SMART_DISPATCH_CORS` (por defecto el puerto 5173 de Vite) o inyectados en `crear_app(sistema, origenes)`, más `tests/api/test_api_cors.py` (6 tests). Frontend en `frontend/` (Vite 5 + React 18 + react-leaflet 4, versiones fijas en `package.json`):
+  - `src/api/cliente.js` es el único que hace `fetch`. Traduce los errores al cuerpo `{error, detalle}` de la API y la caída de red a `SinConexion`.
+  - `src/api/index.js` es el composition root del cliente: la API se inyecta por contexto de React, sin estado global.
+  - `src/dominio/constantes.js` replica los nombres de los Enum del dominio. `src/dominio/presentacion.js` reúne los diccionarios de colores, etiquetas y botones por estado. `src/dominio/solicitudes.js` arma el cuerpo de `POST /emergencias` con un diccionario por modo de triaje.
+  - Hooks `usePolling` (refresco cada 3 s) y `useAccion`.
+  - Componentes: Mapa, FormularioEmergencia + CamposTriaje, ColaPendientes, PanelAmbulancias, PanelHospitales, DetalleEmergencia, AvisoError e Insignia.
+  - 26 tests con Vitest + Testing Library: cliente HTTP, cobertura de los diccionarios, formulario en los dos modos y con un 422, panel de ambulancias con un 409, y un test de arquitectura del frontend (`fetch` solo en `src/api/`, sin `switch`, sin nombres de gravedad o estado escritos a mano fuera de `src/dominio/`, archivos de ≤200 líneas).
+
+  Decisiones propias:
+  1. Los campos de cada modo de triaje se eligen con el diccionario `CAMPOS_POR_MODO` y no con un condicional.
+  2. El detalle de la emergencia usa la lista que ya trae el refresco periódico, en lugar de llamar a `GET /emergencias/{id}` como decía el plan: tiene los mismos datos y siempre está actualizada.
+  3. `ACCIONES_*` solo decide qué botones mostrar. La validez de cada transición la sigue decidiendo el patrón State del servidor.
+
+  Verificación:
+  - `vite build` compila.
+  - Con uvicorn y Vite corriendo, se probó por HTTP, usando los mismos módulos `src/api/` y el `Origin` del navegador: el preflight CORS responde 200 con `access-control-allow-origin`; 7 emergencias dan 201 y la 8.ª da 202; al liberar una ambulancia la cola queda vacía; los errores 404 y 409 llegan con su `detalle`.
+  - **No se probó la interfaz en un navegador real** (la extensión de Chrome no estaba conectada). El equipo debe recorrer la demo en el navegador antes de la defensa.
+  - `git diff --stat` contra la Fase 8: `domain/`, `application/` y `bootstrap.py` sin cambios.
+
+  Total: 329 tests de backend y 26 de frontend.
+- **Archivos tocados:** `adapters/entrada/api/app.py`, `tests/api/test_api_cors.py`, `frontend/**`, `.gitignore`, `README.md`, `docs/uml.md`, `docs/decisiones_arquitectura.md`, `docs/registro_cambios_ia.md`.
+- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
+
 ---
 
 ## Puntos donde el equipo corrigió o rechazó propuestas de Claude Code
