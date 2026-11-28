@@ -60,6 +60,13 @@ class RelojPort(ABC):
     def ahora(self) -> datetime: ...
 
 
+class RelojAvanzablePort(RelojPort):
+    """Reloj de simulación: además de dar la hora, permite hacerla avanzar a voluntad."""
+
+    @abstractmethod
+    def avanzar(self, segundos: float) -> None: ...
+
+
 class RepositorioHospitalesPort(ABC):
     """Puerto de salida: persistencia de hospitales."""
 

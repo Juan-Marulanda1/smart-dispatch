@@ -58,6 +58,18 @@ class Ubicacion:
         a = sin(d_fi / 2) ** 2 + cos(fi1) * cos(fi2) * sin(d_lambda / 2) ** 2
         return 2 * RADIO_TIERRA_KM * asin(sqrt(a))
 
+    def mover_hacia(self, destino: "Ubicacion", distancia_km: float) -> "Ubicacion":
+        """Avanza en línea recta hasta `distancia_km`; si alcanza el destino, devuelve el destino.
+        Interpolación lineal de coordenadas (válida para las distancias urbanas del sistema)."""
+        total = self.distancia_km(destino)
+        if distancia_km >= total:
+            return destino
+        fraccion = distancia_km / total
+        return Ubicacion(
+            self.latitud + (destino.latitud - self.latitud) * fraccion,
+            self.longitud + (destino.longitud - self.longitud) * fraccion,
+        )
+
 
 class NivelConsciencia(Enum):
     """Escala AVPU."""

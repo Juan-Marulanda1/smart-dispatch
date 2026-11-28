@@ -154,6 +154,21 @@ class ListarPendientesUseCase(ABC):
     def ejecutar(self) -> list[PendienteDTO]: ...
 
 
+@dataclass(frozen=True)
+class EstadoSimulacionDTO:
+    hora_simulada: datetime
+
+
+class SimularTiempoUseCase(ABC):
+    """Hace avanzar el tiempo simulado: mueve las ambulancias y encadena sus estados."""
+
+    @abstractmethod
+    def avanzar(self, segundos: float) -> EstadoSimulacionDTO: ...
+
+    @abstractmethod
+    def estado(self) -> EstadoSimulacionDTO: ...
+
+
 class CicloAmbulanciaUseCase(ABC):
     """Casos de uso del ciclo de vida de una ambulancia."""
 

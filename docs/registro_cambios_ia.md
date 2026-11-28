@@ -100,6 +100,21 @@ Formato por entrada:
 - **Archivos tocados:** `adapters/entrada/api/app.py`, `tests/api/test_api_cors.py`, `frontend/**`, `.gitignore`, `README.md`, `docs/uml.md`, `docs/decisiones_arquitectura.md`, `docs/registro_cambios_ia.md`.
 - **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
 
+## Fase 10 — Simulación automática (reloj simulado y ambulancias en movimiento)
+
+- **Solicitud del equipo:** quitar las acciones manuales de la flota, que las ambulancias se muevan hacia el paciente y luego al hospital, que no tapen el 🏥 al llegar y que haya un reloj para simular el tiempo.
+- **Decisión:** el tiempo avanza por ticks (`POST /simulacion/avanzar`) que dispara el frontend; el backend mueve y encadena estados (determinista, sin hilos).
+- **Backend:**
+  - `Ubicacion.mover_hacia` (domain).
+  - El State de ambulancia gana `destino()` y `espera_en_destino_s()` (sin `if` por tipo).
+  - Puerto `RelojAvanzablePort` y adaptador `RelojSimuladoAdapter`; `SMART_DISPATCH_RELOJ` = `simulado` (por defecto) o `sistema`.
+  - `SimulacionService` (application) con registros `ACCION_AL_TERMINAR` y `VELOCIDAD_KMH`; reutiliza `CicloAmbulanciaService`, por lo que la cola se atiende sola.
+  - Rutas `GET /simulacion` y `POST /simulacion/avanzar` (409 si el reloj no es simulado).
+- **Frontend:** `RelojSimulacion` (iniciar/pausar y velocidad), `useSimulacion`, movimiento suave por CSS, línea punteada al destino y `huecosJuntoAHospital` para dibujar la ambulancia al costado del hospital. Los botones manuales se conservan como control opcional.
+- **Verificación:** `pytest -q` (341 tests), `vitest` (28 tests), `vite build`, greps de la regla 1 vacíos. **No se probó en un navegador real.**
+- **Archivos tocados:** ver `git show --stat` del commit de la fase.
+- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
+
 ---
 
 ## Puntos donde el equipo corrigió o rechazó propuestas de Claude Code
