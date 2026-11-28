@@ -62,6 +62,8 @@ def _a_dto_hospital(h: Hospital) -> HospitalDTO:
         especialidades=h.especialidades,
         camas_disponibles=h.camas_disponibles,
         camas_uci_disponibles=h.camas_uci_disponibles,
+        capacidad_camas=h.capacidad_camas,
+        capacidad_uci=h.capacidad_uci,
     )
 
 

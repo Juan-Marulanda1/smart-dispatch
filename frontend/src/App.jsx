@@ -50,7 +50,7 @@ export default function App() {
           </div>
           <aside className="zona-lateral">
             <FormularioEmergencia punto={punto} alRegistrar={recargar} />
-            <ColaPendientes pendientes={tablero.pendientes} />
+            <ColaPendientes pendientes={tablero.pendientes} alCambiar={recargar} />
           </aside>
           <DetalleEmergencia
             emergencias={tablero.emergencias}
