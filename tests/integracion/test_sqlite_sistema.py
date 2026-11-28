@@ -61,8 +61,13 @@ def test_la_base_vacia_se_siembra_una_sola_vez(tmp_path):
     sistema_sqlite(ruta)
     segundo = sistema_sqlite(ruta)
     assert len(segundo.listar_hospitales.listar_hospitales()) == len(hospitales_iniciales())
+<<<<<<< HEAD
+    conexion = crear_conexion(ruta)
+    assert len(RepositorioAmbulanciasSqlite(conexion).listar()) == len(flota_inicial())
+=======
     with closing(crear_conexion(ruta)) as conexion:
         assert len(RepositorioAmbulanciasSqlite(conexion).listar()) == len(flota_inicial())
+>>>>>>> 5dffd6c787e493aab44adf636ab261996fd8414d
 
 
 def test_las_camas_reservadas_persisten(tmp_path):
@@ -100,10 +105,16 @@ class _EmergenciasQueFalla(RepositorioEmergenciasSqlite):
 
 
 def test_un_fallo_a_mitad_del_despacho_deshace_los_tres_agregados(
+<<<<<<< HEAD
+    tmp_path, registro, registro_hospitales, triaje, politica, bus, reloj
+):
+    conexion = crear_conexion(tmp_path / "atomico.db")
+=======
     request, tmp_path, registro, registro_hospitales, triaje, politica, bus, reloj
 ):
     conexion = crear_conexion(tmp_path / "atomico.db")
     request.addfinalizer(conexion.close)
+>>>>>>> 5dffd6c787e493aab44adf636ab261996fd8414d
     ambulancias = RepositorioAmbulanciasSqlite(conexion)
     hospitales = RepositorioHospitalesSqlite(conexion)
     for a in flota_inicial():
