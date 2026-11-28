@@ -97,6 +97,8 @@ class HospitalResponse(BaseModel):
     especialidades: list[EspecialidadApi]
     camas_disponibles: int
     camas_uci_disponibles: int
+    capacidad_camas: int
+    capacidad_uci: int
 
     @classmethod
     def desde_dto(cls, d: HospitalDTO) -> "HospitalResponse":
@@ -104,6 +106,7 @@ class HospitalResponse(BaseModel):
             id=d.id, nombre=d.nombre, latitud=d.latitud, longitud=d.longitud,
             especialidades=[EspecialidadApi(e.name) for e in sorted(d.especialidades, key=lambda e: e.name)],
             camas_disponibles=d.camas_disponibles, camas_uci_disponibles=d.camas_uci_disponibles,
+            capacidad_camas=d.capacidad_camas, capacidad_uci=d.capacidad_uci,
         )
 
 

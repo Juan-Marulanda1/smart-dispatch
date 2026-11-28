@@ -86,7 +86,7 @@ th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--borde); 
   border-bottom: 1px solid var(--borde); padding-bottom: 8px;
 }
 .especialidades { font-size: 0.8rem; color: var(--suave); }
-.camas { display: flex; gap: 10px; font-size: 0.9rem; }
+.camas { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
 
 .ficha { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 0.9rem; }
 .ficha dt { color: var(--suave); }

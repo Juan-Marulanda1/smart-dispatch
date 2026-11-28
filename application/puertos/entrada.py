@@ -40,6 +40,8 @@ class HospitalDTO:
     especialidades: frozenset[Especialidad]
     camas_disponibles: int
     camas_uci_disponibles: int
+    capacidad_camas: int
+    capacidad_uci: int
 
 
 @dataclass(frozen=True)
