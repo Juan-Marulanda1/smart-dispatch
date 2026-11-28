@@ -45,7 +45,7 @@ rehacer endpoints.
 
 ---
 
-## Estructura objetivo (al final de la Fase 8)
+## Estructura objetivo (al final de la Fase 9)
 
 ```
 smart_dispatch_project/
@@ -104,6 +104,8 @@ smart_dispatch_project/
 │       │   ├── hospital_notificador.py
 │       │   └── auditoria_log.py
 │       └── reloj_sistema.py
+├── frontend/                     # Fase 9: cliente React (Vite), solo consume la API
+│   └── src/{api,dominio,hooks,componentes}/
 ├── tests/
 │   ├── conftest.py
 │   ├── dobles.py                 # RelojFijo, ObservadorEspia
@@ -663,6 +665,105 @@ la especialidad no tiene cama; NEGRO sin hospital; flujo `SinCapacidadHospitalar
 
 ---
 
+## Fase 9 — Frontend web (React + JavaScript)
+
+Objetivo: una interfaz visual e interactiva que sea **otro cliente** del servidor. Solo habla
+HTTP/JSON con la API de la Fase 7; `domain/` y `application/` **no se tocan**. Es la prueba
+más visible del modelo cliente-servidor: consola, Swagger y navegador usan el mismo núcleo.
+
+### 9.1 Stack
+- **Vite + React 18 + JavaScript** (sin TypeScript), en `frontend/` en la raíz del repo, con su
+  propio `package.json`.
+- **react-leaflet + Leaflet** con mapa de OpenStreetMap centrado en Pereira
+  (4.8133, -75.6961, el mismo `CENTRO` de `tests/dobles.py`).
+- Sin librería de estado global ni de componentes: `useState`/`useReducer` y CSS propio.
+- Tests con **Vitest + React Testing Library** (`fetch` mockeado).
+
+### 9.2 Cambio mínimo en el backend (solo el adaptador de la API)
+1. `adapters/entrada/api/app.py`: añadir `CORSMiddleware` en `crear_app`, con los orígenes
+   leídos de la variable `SMART_DISPATCH_CORS` (separados por coma; por defecto
+   `http://localhost:5173`, el puerto de Vite).
+2. Test `tests/api/test_api_cors.py`: el preflight `OPTIONS` desde el origen permitido devuelve
+   `access-control-allow-origin`; desde un origen no permitido, no.
+3. Nada en `domain/`, `application/` ni `bootstrap.py`. Verificarlo con `git diff --stat`
+   contra el commit de la Fase 8 y anotarlo en el registro.
+
+### 9.3 Estructura del frontend
+```
+frontend/
+├── package.json, vite.config.js, index.html
+└── src/
+    ├── main.jsx, App.jsx
+    ├── api/
+    │   ├── cliente.js            # ÚNICO lugar con fetch y la URL base (VITE_API_URL)
+    │   └── emergencias.js, ambulancias.js, hospitales.js, triaje.js
+    ├── dominio/
+    │   ├── constantes.js         # Gravedad, EstadoAmbulancia, EstadoEmergencia... (Object.freeze)
+    │   └── presentacion.js       # diccionarios {gravedad: color}, {estado: icono}, {estado: acciones}
+    ├── hooks/
+    │   └── usePolling.js         # refresco cada 3 s y refresco inmediato tras cada acción
+    └── componentes/
+        ├── Mapa.jsx, FormularioEmergencia.jsx, ColaPendientes.jsx
+        ├── PanelAmbulancias.jsx, PanelHospitales.jsx, DetalleEmergencia.jsx
+        └── AvisoError.jsx
+```
+
+Las reglas de CLAUDE.md se trasladan al frontend:
+- **Nada de `if/else` ni `switch` por tipo** (regla 2): colores, íconos y acciones disponibles
+  salen de los diccionarios de `dominio/presentacion.js`.
+- **Sin strings mágicos** (regla 3): los componentes usan `dominio/constantes.js`, con los mismos
+  nombres que expone la API. Gravedad: `ROJO`, `AMARILLO`, `VERDE`, `NEGRO`. Ambulancia
+  (`domain/estados/estados_ambulancia.py`): `DISPONIBLE`, `EN_CAMINO`, `EN_ESCENA`,
+  `TRASLADANDO`, `EN_HOSPITAL`, `EN_MANTENIMIENTO`. Emergencia
+  (`domain/estados/estados_emergencia.py`): `RECIBIDA`, `EN_ESPERA`, `ASIGNADA`, `ATENDIDA`,
+  `CERRADA`, `CANCELADA`.
+- **El servidor es la autoridad.** El diccionario `{estado: acciones}` solo decide qué botones se
+  muestran. Si la API responde 404/409/422, se muestra el `detalle` del cuerpo
+  `{"error", "detalle"}` en `AvisoError`. Ninguna regla de negocio (triaje, prioridad de la cola,
+  selección de hospital) se reimplementa en JavaScript.
+- Archivos de ~200 líneas como máximo.
+
+### 9.4 Pantallas (todas usan endpoints que ya existen)
+
+| Vista | Qué hace | Endpoints |
+|---|---|---|
+| Mapa en vivo | Marcadores de ambulancias (por estado), emergencias (color por gravedad) y hospitales. Un clic en el mapa rellena la latitud y longitud del formulario | `GET /ambulancias`, `GET /emergencias`, `GET /hospitales` |
+| Registrar emergencia | Modo manual (gravedad) o modo signos vitales. "Evaluar" muestra la gravedad y la regla sin registrar nada. Al enviar indica si quedó asignada (201) o en espera (202) | `POST /triaje/evaluar`, `POST /emergencias` |
+| Cola de pendientes | Lista ordenada con posición y minutos de espera | `GET /emergencias/pendientes` |
+| Ambulancias | Botones de transición según el estado: llegada a escena → traslado → llegada a hospital → liberar; mantenimiento y fin de mantenimiento | `POST /ambulancias/{id}/...` |
+| Detalle de emergencia | Datos, triaje y destino; cancelar y reasignar hospital | `GET /emergencias/{id}`, `POST /emergencias/{id}/cancelar`, `POST /emergencias/{id}/reasignar-hospital` |
+| Hospitales | Camas y camas UCI disponibles; dar de alta (con o sin UCI) | `GET /hospitales`, `POST /hospitales/{id}/alta-paciente` |
+
+Demo para la defensa: registrar 7 emergencias (se ocupa toda la flota), la 8.ª queda en la cola;
+liberar una ambulancia desde la interfaz y ver cómo la pendiente se asigna sola en el mapa.
+
+### 9.5 Tests
+1. Vitest:
+   - `api/cliente.js`: convierte una respuesta de error en `{error, detalle}`.
+   - `dominio/presentacion.js`: cada valor de `constantes.js` tiene color, ícono o acciones.
+   - `FormularioEmergencia`: envía el cuerpo correcto en modo manual y en modo signos vitales.
+   - `PanelAmbulancias`: muestra el `detalle` cuando la API responde 409.
+2. Test de arquitectura del frontend (Vitest leyendo los archivos): `fetch(` solo aparece en
+   `src/api/`.
+3. `pytest -q` sigue en verde, con el test de CORS incluido.
+
+### 9.6 Documentación y cierre
+1. README: sección "Frontend" (levantar la API con uvicorn, luego
+   `cd frontend && npm install && npm run dev`; variables `SMART_DISPATCH_CORS` y `VITE_API_URL`).
+2. `docs/uml.md`: añadir el frontend como cliente externo en la vista hexagonal.
+3. `docs/decisiones_arquitectura.md`: decisión "frontend como cliente separado + CORS + polling".
+   Alternativas descartadas: servir HTML desde FastAPI, Streamlit y WebSocket. WebSocket queda
+   como mejora futura, conectado al bus de eventos como un observador más.
+4. `.gitignore`: `frontend/node_modules/` y `frontend/dist/`.
+5. Entrada en `docs/registro_cambios_ia.md` y commit
+   `fase 9: frontend React (mapa, despacho, cola y hospitales)`.
+
+**Criterio de cierre:** `pytest -q` y `npm test` en verde; `python main.py` sigue funcionando;
+greps de dependencias vacíos; `git diff --stat` contra la Fase 8 sin cambios en `domain/` ni
+`application/`; la demo de 9.4 funciona de punta a punta en el navegador con la API corriendo.
+
+---
+
 ## Checklist rápida para la defensa (relación con la rúbrica)
 
 - **Criterio 1 (estilo):** greps de dependencias limpios; la consola y la API comparten el
@@ -672,3 +773,6 @@ la especialidad no tiene cama; NEGRO sin hospital; flujo `SinCapacidadHospitalar
 - **Criterio 3 (patrones):** cada patrón con su docstring de “qué problema resuelve” y su fila en
   la tabla del README.
 - **Criterio 5 (UML):** `docs/uml.md` generado al final a partir del código real.
+- **Cliente-servidor (Fase 9):** el frontend React es un cliente separado que solo usa la API;
+  consola, Swagger y navegador comparten el mismo núcleo sin cambios en `domain/` ni
+  `application/`.

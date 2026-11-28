@@ -1,7 +1,7 @@
 # Diagramas UML — Smart Dispatch
 
 Diagramas en **Mermaid**, generados a partir del código real al cierre de la Fase 8
-(se visualizan en GitHub, en VS Code con la extensión *Markdown Preview Mermaid Support* o en
+(se visualizan en GitHub, en VS Code con la extensión _Markdown Preview Mermaid Support_ o en
 <https://mermaid.live>). Cada vista cubre una capa; los patrones se señalan con notas.
 
 Contenido:
@@ -20,9 +20,13 @@ Contenido:
 La dependencia siempre apunta hacia adentro: `adapters → application → domain`. Los adaptadores
 secundarios implementan puertos que **define el dominio** (por eso la flecha de `implementa`
 sale del adaptador). `bootstrap.py` es el único lugar que conoce todas las clases concretas.
+El frontend React (Fase 9) queda **fuera** del hexágono: es un cliente externo que solo conoce
+la API HTTP, igual que Swagger o `curl`.
 
 ```mermaid
 flowchart TB
+    WEB["frontend/ React (Fase 9)<br/>cliente en el navegador"]
+
     subgraph PRIM["Adaptadores primarios (adapters/entrada)"]
         CLI["main.py<br/>consola"]
         API["api/ FastAPI<br/>rutas, esquemas, errores"]
@@ -48,6 +52,7 @@ flowchart TB
 
     BOOT["bootstrap.py + fabricas_persistencia.py<br/>composition root"]
 
+    WEB -->|HTTP/JSON + CORS| API
     CLI -->|usa| PE
     API -->|usa| PE
     SRV -.->|implementa| PE
