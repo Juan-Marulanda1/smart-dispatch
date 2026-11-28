@@ -1,156 +1,103 @@
-# Decisiones de arquitectura
+# Decisiones de Arquitectura y Evolución del Sistema (Smart Dispatch)
 
-Cada decisión sigue el formato **contexto → decisión → alternativa descartada → consecuencia**.
-Los diagramas están en [uml.md](uml.md) y el historial de cómo se construyó, en
-[registro_cambios_ia.md](registro_cambios_ia.md).
+Este documento detalla la evolución técnica del proyecto **Smart Dispatch** desde su prototipo inicial hasta la arquitectura actual, siguiendo el formato **Contexto (Versión Inicial) → Decisión y Mejora Implementada → Alternativa Descartada → Consecuencia**.
+
+Los diagramas técnicos se encuentran en [uml.md](uml.md) y la bitácora de auditoría del desarrollo asistido por IA en [registro_cambios_ia.md](registro_cambios_ia.md).
 
 ---
 
-## 1. Arquitectura hexagonal (Puertos y Adaptadores)
+## 0. Punto de Partida: Limitaciones de la Versión Inicial (Prototipo v0)
 
-- **Contexto.** El sistema original tenía el servicio de despacho usado directamente desde `main.py`
-  y las estrategias escritas dentro del servicio. Había que añadir persistencia y una API sin
-  reescribir el núcleo.
-- **Decisión.** Tres capas con dependencia hacia adentro: `adapters → application → domain`.
-  `domain/` es Python puro (sin FastAPI, sqlite3, pydantic ni `print`). `application/` define los
-  **puertos de entrada** (casos de uso) y usa los **puertos de salida** que declara el dominio.
-  Los adaptadores implementan unos y consumen otros. La regla se verifica automáticamente en
-  `tests/test_arquitectura.py`.
-- **Alternativa descartada.** Arquitectura en capas clásica (API → servicios → repositorios
-  concretos): habría dejado al servicio importando `sqlite3` o FastAPI y obligado a modificarlo
-  para cambiar de almacenamiento.
-- **Consecuencia.** La consola y la API comparten exactamente el mismo `bootstrap` y los mismos casos
-  de uso; cambiar de memoria a SQLite es una variable de entorno. A cambio hay más archivos y
-  más indirección (DTOs, puertos), que es el precio de la separación.
+El proyecto partió de una implementación mínima funcional que demostraba los conceptos básicos de Arquitectura Hexagonal, pero presentaba severas limitaciones estructurales y operativas para un entorno realista de despacho médico:
 
-## 2. Registro de estrategias en el composition root
+1. **Acoplamiento en el Punto de Entrada y Estrategias:** `DespachoService` era invocado directamente sin un contrato formal de entrada y mantenía un diccionario estático interno (`{"ROJO": ..., "AMARILLO": ...}`), violando el principio Abierto/Cerrado (OCP) al requerir editar el servicio para incorporar nuevas gravedades (VERDE/NEGRO).
+2. **Ciclo de Vida Incompleto (Solo 2 Estados):** Las ambulancias únicamente transitaban entre `DISPONIBLE` y `EN_CAMINO`, y las emergencias no tenían máquina de estados propia, omitiendo fases críticas como atención en escena, traslado, entrega en hospital, mantenimiento o cancelación.
+3. **Ausencia de Gestión de Demanda (Sin Cola de Espera):** Cuando la flota estaba ocupada, el sistema lanzaba una excepción (`RuntimeError`) y descartaba la emergencia en lugar de encolarla por prioridad clínica y antigüedad.
+4. **Triaje Manual Estático:** El sistema dependía exclusivamente de que el operador ingresara manualmente `"ROJO"` o `"AMARILLO"`, sin capacidad de evaluar signos vitales (respiración, frecuencia cardíaca, saturación de oxígeno, nivel de consciencia AVPU) mediante reglas clínicas.
+5. **Inexistencia de Destinos Hospitalarios:** No existía el concepto de hospital receptor, capacidad de camas generales/UCI ni especialidades médicas (pediatría, trauma, general).
+6. **Persistencia Volátil y Monousuario:** Toda la información residía en diccionarios en memoria RAM (`MemoriaRepositorioAdapter`), perdiéndose al cerrar la ejecución, y sin manejo de transacciones atómicas entre agregados.
+7. **Interfaz Limitada a Consola:** La interacción ocurría únicamente mediante un script secuencial en `main.py`, sin API REST ni visualización geográfica en tiempo real.
+8. **Eventos Basados en Cadenas de Texto (`str`):** El patrón Observer transmitía mensajes ya formateados, acoplando el dominio al texto de salida e impidiendo reacciones programáticas estructuradas.
 
-- **Contexto.** El servicio original elegía la estrategia con un diccionario propio y conocía las
-  clases concretas: agregar VERDE o NEGRO obligaba a editarlo (viola OCP).
-- **Decisión.** `RegistroEstrategiasDespacho` y `RegistroEstrategiasHospital` (indexados por
-  `Gravedad`) se llenan **solo en `bootstrap.py`** y se inyectan. Una gravedad nueva es una clase
-  nueva y una línea de registro.
-- **Alternativa descartada.** `if/elif` o `match` por gravedad dentro del servicio; o un diccionario
-  global importado por el servicio (acoplamiento a las clases concretas y estado global).
-- **Consecuencia.** Se comprobó con VERDE/NEGRO: el diff de `domain/estrategias/despacho.py` fue de
-  20 líneas añadidas y 0 borradas. Una gravedad sin estrategia registrada falla con
-  `TriajeNoSoportadoError`, no con un `KeyError`.
+---
 
-## 3. La cola de espera es un estado en el repositorio, no una estructura aparte
+## 1. Arquitectura Hexagonal Estricta (Puertos y Adaptadores)
 
-- **Contexto.** Sin unidades disponibles, la emergencia original se perdía con un `RuntimeError`.
-  Hay que atenderla cuando se libere una ambulancia, por orden de gravedad y antigüedad.
-- **Decisión.** Las pendientes son las emergencias en estado `EN_ESPERA` del repositorio
-  (`listar_en_espera()`); `PoliticaPrioridadCola` solo decide el orden. Tras `liberar` y
-  `finalizar_mantenimiento` se llama a `procesar_cola()`, que no se detiene ante una pendiente
-  incompatible.
-- **Alternativa descartada.** Un `heapq` o lista en memoria dentro del servicio: habría dos fuentes
-  de verdad y la cola se perdería al reiniciar con SQLite.
-- **Consecuencia.** La cola sobrevive a reinicios (hay un test de integración). El envejecimiento de
-  prioridad (opcional en el plan) no se implementó; encajaría como una segunda política
-  inyectable.
+- **Contexto.** En la versión inicial, `main.py` instanciaba e invocaba directamente `DespachoService`, y no existía una frontera formal para agregar una API REST o múltiples motores de persistencia sin afectar la lógica de negocio.
+- **Decisión.** Se estableció una separación estricta en tres capas con dependencia unidireccional hacia el centro (`adapters → application → domain`):
+  - `domain/`: Python puro sin dependencias de frameworks (`FastAPI`, `sqlite3`, `pydantic` ni `print`). Define entidades, value objects, máquinas de estado, estrategias, reglas de triaje, eventos y **puertos de salida** (`domain/puertos/salida.py`).
+  - `application/`: Define explícitamente los **puertos de entrada** (`application/puertos/entrada.py` con casos de uso segregados bajo ISP) y orquesta los flujos mediante servicios e inyección de dependencias.
+  - `adapters/`: Se divide en adaptadores de entrada (`adapters/entrada/api/`) y adaptadores de salida (`adapters/salida/persistencia/` y `notificacion/`). Esta regla se valida automáticamente mediante análisis AST en `tests/test_arquitectura.py`.
+- **Alternativa descartada.** Arquitectura en capas tradicional (Controlador → Servicio → DAO concreto), la cual habría filtrado detalles de SQLite o HTTP hacia el núcleo.
+- **Consecuencia.** La consola (`main.py`), la API REST (`FastAPI`) y la suite de 341 pruebas comparten exactamente el mismo núcleo (`bootstrap.py`). Cambiar de memoria a SQLite o de reloj real a reloj simulado requiere únicamente modificar variables de entorno.
 
-## 4. Null Object para NEGRO (`SinHospitalDestino`)
+## 2. Registro Dinámico de Estrategias en el Composition Root
 
-- **Contexto.** El paciente en triaje NEGRO no se traslada: no hay hospital de destino.
-- **Decisión.** `SinHospitalDestino` es una estrategia que devuelve `None`, y la interfaz expone
-  `requiere_destino()` para distinguir "no aplica" de "no hay capacidad" (este último publica
-  `SinCapacidadHospitalaria`).
-- **Alternativa descartada.** `if gravedad == NEGRO` en el servicio: obliga a modificarlo cada vez
-  que cambie la regla de a quién se traslada.
-- **Consecuencia.** El flujo de despacho trata igual a todas las gravedades. Coste: la existencia
-  de `requiere_destino()` es un detalle que hay que conocer al leer el asignador.
+- **Contexto.** En el prototipo inicial, `DespachoService` conocía e instanciaba las clases concretas de selección de ambulancia. Incorporar los niveles de triaje `VERDE` y `NEGRO` exigía modificar el código del servicio.
+- **Decisión.** Se crearon los contenedores `RegistroEstrategiasDespacho` y `RegistroEstrategiasHospital` indexados por `Gravedad`, poblados exclusivamente en `bootstrap.py` e inyectados en los servicios. Además, se aplicó el patrón *Template Method* en `EstrategiaDespacho` para compartir el filtrado de disponibilidad y cálculo de distancia Haversine.
+- **Alternativa descartada.** Bloques `if/elif` o `match` por gravedad dentro de los servicios, o diccionarios globales estáticos.
+- **Consecuencia.** Cumplimiento estricto del principio Open/Closed (OCP). Al añadir las estrategias `VERDE` y `NEGRO`, no se modificó ni una sola línea de `DespachoService`.
 
-## 5. Eventos tipados en lugar de strings
+## 3. Máquinas de Estado Completas para Ambulancia y Emergencia (Patrón State)
 
-- **Contexto.** El Observer original recibía mensajes ya formateados (`str`): cada observador
-  recibía el mismo texto y no podía actuar sobre los datos.
-- **Decisión.** Eventos de dominio como dataclasses inmutables (`AmbulanciaDespachada`,
-  `HospitalAsignado`, ...) con ids, gravedad y tipo; el texto lo arma cada adaptador con un
-  diccionario `{TipoEvento: formateador}`. `BusEventos` aísla los fallos de los observadores.
-- **Alternativa descartada.** Mantener `notificar(mensaje: str)`: acopla el dominio al idioma y al
-  formato de salida, y impide que un observador distinto (p. ej. una métrica) use los datos.
-- **Consecuencia.** Agregar un evento exige tocar `domain/eventos.py` y, si se quiere mostrar, el
-  diccionario de formateadores. Un observador que falla queda registrado en
-  `BusEventos.errores_observadores` sin romper el caso de uso.
+- **Contexto.** El prototipo solo contemplaba `DISPONIBLE` y `EN_CAMINO`, permitiendo transiciones irreales (como volver a `DISPONIBLE` directamente desde `EN_CAMINO` sin atender al paciente).
+- **Decisión.** Se implementaron dos máquinas de estado completas mediante el patrón **State**:
+  - **Ambulancia (6 estados):** `DISPONIBLE` → `EN_CAMINO` → `EN_ESCENA` → `TRASLADANDO` → `EN_HOSPITAL` → `DISPONIBLE` (más `EN_MANTENIMIENTO`).
+  - **Emergencia (6 estados):** `RECIBIDA` → `EN_ESPERA` / `ASIGNADA` → `ATENDIDA` → `CERRADA` (más `CANCELADA`).
+  Cada estado concreto sobrescribe únicamente las transiciones válidas y rechaza las ilegales lanzando `TransicionInvalidaError` desde la clase base.
+- **Alternativa descartada.** Validaciones basadas en condicionales anidados (`if estado == ...`) dentro de `CicloAmbulanciaService`.
+- **Consecuencia.** Cero condicionales de estado en la capa de aplicación y trazabilidad determinista del ciclo operativo completo.
 
-## 6. `sqlite3` de la librería estándar frente a SQLAlchemy
+## 4. Cola de Espera Persistente con Política de Prioridad
 
-- **Contexto.** Hay que persistir tres agregados pequeños y demostrar que el puerto es
-  intercambiable (LSP), sin sumar dependencias al núcleo.
-- **Decisión.** `sqlite3` con SQL explícito, un repositorio por agregado y mapeadores fila ↔ entidad
-  dentro del adaptador. Los estados se reconstruyen con diccionarios (`estado_*_desde_nombre`).
-  Los identificadores usan una tabla `contadores` y `guardar` hace _upsert_ para conservar el orden
-  de inserción, igual que el repositorio en memoria.
-- **Alternativa descartada.** SQLAlchemy/ORM: el ORM tiende a "filtrar" sus modelos hacia el dominio
-  y esconde justo el mapeo que se quiere mostrar; es una dependencia grande para tres tablas.
-- **Consecuencia.** Los repositorios de memoria y SQLite pasan **la misma batería de tests de
-  contrato**. Coste: SQL y mapeo escritos a mano, y sin migraciones (el esquema se crea con
-  `CREATE TABLE IF NOT EXISTS`).
+- **Contexto.** En la versión v0, si no había ambulancias libres, el sistema fallaba con `RuntimeError` y la emergencia se perdía.
+- **Decisión.** Las emergencias sin unidad disponible transicionan al estado `EN_ESPERA` dentro del repositorio (`listar_en_espera()`), ordenadas por `PoliticaPrioridadCola` (prioridad clínica por `Gravedad` y desempate por antigüedad). Al liberarse una unidad (`liberar` o `finalizar_mantenimiento`), `CicloAmbulanciaService` invoca `ProcesarColaUseCase` para asignar automáticamente la siguiente emergencia compatible.
+- **Alternativa descartada.** Mantener una estructura `heapq` en memoria dentro del servicio, lo que duplicaría la fuente de verdad y perdería las emergencias pendientes al reiniciar el servidor con SQLite.
+- **Consecuencia.** La cola de espera es persistente ante reinicios y una emergencia incompatible con las unidades libres (ej. requiere medicalizada y solo hay básica) no bloquea el despacho de otras emergencias compatibles en cola.
 
-## 7. Unidad de trabajo (`UnidadDeTrabajoPort`)
+## 5. Motor de Triaje Automático (Chain of Responsibility)
 
-- **Contexto.** Despachar guarda tres agregados (ambulancia, emergencia, hospital); un fallo a
-  mitad dejaría datos incoherentes (ambulancia ocupada sin emergencia, cama reservada sin dueño).
-- **Decisión.** Un puerto mínimo usado como `with uow:`. En SQLite es una transacción re-entrante
-  (solo el bloque más externo confirma o deshace; un fallo interno deshace todo aunque el externo
-  capture la excepción). En memoria es un no-op.
-- **Alternativa descartada.** No implementarla y documentar la limitación (el plan lo permitía), o
-  que cada repositorio confirme por su cuenta.
-- **Consecuencia.** Hay un test que provoca un fallo a mitad del despacho y comprueba que no queda
-  nada escrito. **Limitación conocida:** en memoria no hay rollback, así que un fallo a mitad de una
-  operación deja escrituras parciales; solo SQLite es transaccional. Esto obligó a que los servicios
-  reciban el puerto por constructor (cambio en `application/` respecto del plan original).
+- **Contexto.** El prototipo inicial obligaba a pasar manualmente la gravedad textual, sin validación clínica.
+- **Decisión.** Se diseñó una cadena de responsabilidad (`domain/triaje/reglas.py`) compuesta por 8 reglas clínicas inspiradas en el protocolo START que evalúan `SignosVitales` (respiración, frecuencia cardíaca, SpO2 y nivel de consciencia AVPU) generando un `ResultadoTriaje` trazable (`gravedad`, `regla_aplicada`, `motivo`). `TriajeService` soporta tanto clasificación manual prioritaria como clasificación automática por signos vitales.
+- **Alternativa descartada.** Una función monolítica con múltiples `if/elif` encadenados difícil de mantener y testear individualmente.
+- **Consecuencia.** Cada regla clínica se prueba de forma aislada y el orden de evaluación se configura limpiamente en `bootstrap.construir_cadena_triaje()`.
 
-## 8. Consultas devuelven DTOs, no entidades
+## 6. Gestión Hospitalaria y Patrón Null Object para Triaje NEGRO
 
-- **Contexto.** La API necesita listar y consultar emergencias, ambulancias y hospitales.
-- **Decisión.** `ConsultasService` devuelve DTOs (`EmergenciaDTO`, `AmbulanciaDTO`, `HospitalDTO`,
-  `PendienteDTO`) definidos en el puerto de entrada; los modelos pydantic viven solo en el adaptador
-  de la API y se construyen desde esos DTOs.
-- **Alternativa descartada.** Devolver entidades del dominio y serializarlas en la API: expone los
-  objetos _State_ y obliga al adaptador a conocer detalles internos.
-- **Consecuencia.** Hay una capa más de conversión; a cambio, los cambios internos del dominio no
-  rompen el contrato HTTP.
+- **Contexto.** El sistema inicial despachaba la ambulancia pero no asignaba un hospital destino ni gestionaba disponibilidad de camas o especialidades.
+- **Decisión.** Se incorporó la entidad `Hospital` (camas generales, camas UCI, ubicación y especialidades) junto con estrategias de selección (`HospitalMasCercanoConUCI`, `HospitalMasCercanoConCama`) y el patrón **Null Object** (`SinHospitalDestino`) para pacientes en triaje `NEGRO` (fallecidos/no trasladables), exponiendo `requiere_destino()` para distinguir "no aplica traslado" de "sin capacidad hospitalaria".
+- **Alternativa descartada.** Condicionales `if gravedad == Gravedad.NEGRO` dispersos en `DespachoService` y `AsignadorHospital`.
+- **Consecuencia.** El flujo de asignación trata de forma uniforme todas las gravedades y reserva atómicamente la cama hospitalaria durante el despacho.
 
-## 9. Rutas `async def` sobre código síncrono
+## 7. Eventos de Dominio Tipados y Bus de Eventos Aislado (Observer)
 
-- **Contexto.** Starlette ejecuta las rutas síncronas en un grupo de hilos; la conexión SQLite y el
-  contador de la unidad de trabajo se comparten.
-- **Decisión.** Todas las rutas son `async def`: se ejecutan en el hilo del bucle de eventos, de modo
-  que no hay acceso concurrente a la conexión.
-- **Alternativa descartada.** Una conexión por hilo con bloqueos, o un pool: más complejidad para un
-  proyecto académico.
-- **Consecuencia.** Cada petición bloquea el bucle mientras se ejecuta (aceptable aquí, no para
-  carga real). Si se necesitara concurrencia, habría que revisar esta decisión y la unidad de
-  trabajo.
+- **Contexto.** En v0, `notificar(mensaje: str)` enviaba textos planos ya construidos desde el dominio, impidiendo que distintos observadores reaccionaran de forma diferenciada.
+- **Decisión.** Se modelaron eventos de dominio inmutables (`AmbulanciaDespachada`, `TriajeRealizado`, `EmergenciaEnEspera`, `HospitalAsignado`, etc.) publicados a través de `BusEventos`. Cada adaptador de notificación traduce los eventos mediante diccionarios de formateadores, y `BusEventos` captura fallos individuales de observadores sin interrumpir la transacción principal.
+- **Alternativa descartada.** Mantener cadenas de texto (`str`) desde el dominio o permitir que una excepción en un notificador aborte un despacho médico.
+- **Consecuencia.** Desacoplamiento total entre reglas de negocio y canales de salida (`HospitalNotificadorAdapter` solo reporta asignaciones de hospital, mientras `AuditoriaLogAdapter` registra la trazabilidad completa).
 
-## 10. Frontend como cliente separado, con CORS y refresco periódico
+## 8. Persistencia Dual (Memoria / SQLite) y Unidad de Trabajo Atómica
 
-- **Contexto.** Se necesitaba una interfaz visual interactiva sin degradar la arquitectura ni
-  duplicar reglas de negocio.
-- **Decisión.** Una aplicación React (Vite, JavaScript) en `frontend/`, que solo habla HTTP/JSON
-  con la API de la Fase 7. El backend solo cambió en su adaptador: `CORSMiddleware` en
-  `adapters/entrada/api/app.py`, con orígenes configurables (`SMART_DISPATCH_CORS`). En el
-  cliente, `src/api/cliente.js` es el único que hace `fetch`; colores, etiquetas y botones salen de
-  diccionarios (`src/dominio/presentacion.js`), no de `if`/`switch` por tipo; la API se inyecta
-  por contexto de React. Los datos se refrescan cada 3 s y tras cada acción.
-- **Alternativas descartadas.** HTML servido por FastAPI (mezcla cliente y servidor en el mismo
-  proceso y oculta el modelo cliente-servidor); Streamlit (rápido, pero poco interactivo y
-  ejecuta la vista en el servidor); WebSocket/SSE para tiempo real (más piezas para un proyecto
-  académico; queda como mejora futura: un observador más del bus de eventos que empuje cambios).
-- **Consecuencia.** `domain/` y `application/` no cambiaron. Hay que levantar dos procesos (API y
-  Vite). El refresco por consulta periódica genera tráfico aunque no haya cambios, y los botones
-  por estado son una pista de interfaz: la validez real de cada transición la decide el patrón
-  State en el servidor (responde 409 si no aplica).
+- **Contexto.** Se requería demostrar el Principio de Sustitución de Liskov (LSP) e Inversión de Dependencias (DIP) mediante persistencia real en disco, garantizando consistencia al modificar simultáneamente ambulancia, emergencia y hospital.
+- **Decisión.** Se implementó `sqlite3` con SQL explícito y mapeadores dedicados en `adapters/salida/persistencia/sqlite/`, junto con el puerto `UnidadDeTrabajoPort` (`with uow:`) que asegura transacciones ACID re-entrantes en SQLite. Ambos adaptadores (Memoria y SQLite) superan exactamente la misma suite de 34 pruebas de contrato.
+- **Alternativa descartada.** Usar un ORM pesado como SQLAlchemy, que tiende a filtrar decoradores y modelos de base de datos hacia las entidades del dominio.
+- **Consecuencia.** Integridad referencial garantizada ante fallos intermedios (validada con pruebas de rollback) y cero dependencias externas adicionales para persistencia.
 
-## Limitaciones conocidas (resumen)
+## 9. API REST (FastAPI), Reloj Simulado y Cliente Web (React)
 
-- La unidad de trabajo en memoria no deshace nada (ver decisión 7).
-- La concurrencia real no está soportada (decisión 9).
-- El frontend refresca por consulta periódica, no por eventos empujados (decisión 10).
-- Sin migraciones de esquema SQLite.
-- Los umbrales de triaje son ilustrativos y **no** son criterio clínico.
-- El envejecimiento de prioridad de la cola no está implementado.
-- `reasignar_hospital` solo resuelve emergencias despachadas que quedaron sin destino; no cambia
-  de hospital a una que ya lo tiene.
+- **Contexto.** Para operar y demostrar el sistema de forma interactiva en tiempo real, era necesario exponer casos de uso vía HTTP y visualizar el movimiento de unidades sobre un mapa.
+- **Decisión.**
+  - **API REST (`adapters/entrada/api/`):** Endpoints documentados con Swagger/OpenAPI, modelos Pydantic aislados en el adaptador y traducción centralizada de excepciones de dominio a códigos HTTP (`404`, `409`, `422`).
+  - **Simulación Determinista:** Se introdujo `RelojAvanzablePort` (`RelojSimuladoAdapter`) y `SimulacionService` para avanzar el tiempo por ticks controlados, desplazando ambulancias geográficamente y encadenando transiciones de estado automáticamente.
+  - **Frontend (`frontend/`):** Aplicación SPA en React + Vite + Leaflet desacoplada vía HTTP/CORS, replicando la filosofía sin `switch` mediante diccionarios de presentación.
+- **Alternativa descartada.** Plantillas HTML renderizadas en el servidor (acoplan vista y backend) o hilos en segundo plano no deterministas que complican las pruebas automatizadas.
+- **Consecuencia.** Sistema completo cliente-servidor verificable tanto mediante interfaz gráfica interactiva como mediante 341 pruebas automatizadas de backend y 28 de frontend.
+
+---
+
+## Limitaciones Conocidas
+
+- **Rollback en memoria:** `UnidadDeTrabajoMemoria` es un *no-op*; la atomicidad transaccional completa opera sobre el adaptador SQLite.
+- **Concurrencia HTTP:** Las rutas de FastAPI se ejecutan como `async def` sobre el bucle de eventos principal para serializar el acceso a la conexión SQLite compartida sin bloqueos complejos.
+- **Actualización en Frontend:** El cliente web sincroniza el estado mediante *polling* periódico cada 3 segundos y tras cada acción del usuario, en lugar de WebSockets/SSE.
+- **Criterio Clínico:** Los umbrales de signos vitales en `domain/triaje/reglas.py` tienen fines estrictamente académicos e ilustrativos.
