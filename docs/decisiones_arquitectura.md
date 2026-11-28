@@ -80,7 +80,7 @@ Los diagramas están en [uml.md](uml.md) y el historial de cómo se construyó, 
   intercambiable (LSP), sin sumar dependencias al núcleo.
 - **Decisión.** `sqlite3` con SQL explícito, un repositorio por agregado y mapeadores fila ↔ entidad
   dentro del adaptador. Los estados se reconstruyen con diccionarios (`estado_*_desde_nombre`).
-  Los identificadores usan una tabla `contadores` y `guardar` hace *upsert* para conservar el orden
+  Los identificadores usan una tabla `contadores` y `guardar` hace _upsert_ para conservar el orden
   de inserción, igual que el repositorio en memoria.
 - **Alternativa descartada.** SQLAlchemy/ORM: el ORM tiende a "filtrar" sus modelos hacia el dominio
   y esconde justo el mapeo que se quiere mostrar; es una dependencia grande para tres tablas.
@@ -109,7 +109,7 @@ Los diagramas están en [uml.md](uml.md) y el historial de cómo se construyó, 
   `PendienteDTO`) definidos en el puerto de entrada; los modelos pydantic viven solo en el adaptador
   de la API y se construyen desde esos DTOs.
 - **Alternativa descartada.** Devolver entidades del dominio y serializarlas en la API: expone los
-  objetos *State* y obliga al adaptador a conocer detalles internos.
+  objetos _State_ y obliga al adaptador a conocer detalles internos.
 - **Consecuencia.** Hay una capa más de conversión; a cambio, los cambios internos del dominio no
   rompen el contrato HTTP.
 

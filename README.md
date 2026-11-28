@@ -68,10 +68,10 @@ npm run dev        # http://localhost:5173
 npm test           # tests del frontend (Vitest)
 ```
 
-| Variable | Dónde | Para qué | Por defecto |
-|---|---|---|---|
-| `SMART_DISPATCH_CORS` | API | Orígenes que pueden llamar a la API desde el navegador (separados por coma) | `http://localhost:5173,http://127.0.0.1:5173` |
-| `VITE_API_URL` | `frontend/.env` | URL de la API (ver `frontend/.env.example`) | `http://localhost:8000` |
+| Variable              | Dónde           | Para qué                                                                    | Por defecto                                   |
+| --------------------- | --------------- | --------------------------------------------------------------------------- | --------------------------------------------- |
+| `SMART_DISPATCH_CORS` | API             | Orígenes que pueden llamar a la API desde el navegador (separados por coma) | `http://localhost:5173,http://127.0.0.1:5173` |
+| `VITE_API_URL`        | `frontend/.env` | URL de la API (ver `frontend/.env.example`)                                 | `http://localhost:8000`                       |
 
 Pantallas: mapa en vivo de Pereira (ambulancias por estado, emergencias por gravedad y
 hospitales; un clic en el mapa toma la ubicación), registro de emergencias con gravedad manual o
@@ -96,10 +96,10 @@ dependencia sobre el código fuente.
 
 ### Cambiar la persistencia
 
-| Variable | Valores | Por defecto |
-| --- | --- | --- |
-| `SMART_DISPATCH_PERSISTENCIA` | `memoria`, `sqlite` | `memoria` |
-| `SMART_DISPATCH_DB` | ruta del archivo SQLite | `smart_dispatch.db` |
+| Variable                      | Valores                 | Por defecto         |
+| ----------------------------- | ----------------------- | ------------------- |
+| `SMART_DISPATCH_PERSISTENCIA` | `memoria`, `sqlite`     | `memoria`           |
+| `SMART_DISPATCH_DB`           | ruta del archivo SQLite | `smart_dispatch.db` |
 
 ```bash
 # bash / Git Bash
@@ -187,15 +187,15 @@ decisiones en [docs/decisiones_arquitectura.md](docs/decisiones_arquitectura.md)
 
 ## Patrones aplicados: problema que resuelve y dónde está
 
-| Patrón | Problema concreto que resuelve | Archivo |
-| --- | --- | --- |
-| **Strategy** | Cada gravedad elige ambulancia (y hospital) de forma distinta sin `if` por gravedad en el servicio | [domain/estrategias/despacho.py](domain/estrategias/despacho.py), [domain/estrategias/seleccion_hospital.py](domain/estrategias/seleccion_hospital.py) |
-| **Template Method** | El algoritmo de selección (filtrar por tipo, respaldo, más cercana) es el mismo; las gravedades solo declaran preferencias | `EstrategiaDespacho.seleccionar_unidad` en [domain/estrategias/despacho.py](domain/estrategias/despacho.py) |
-| **State** | Impedir transiciones inválidas (cerrar lo no atendido, liberar una ambulancia disponible) sin `if estado == ...` | [domain/estados/estados_ambulancia.py](domain/estados/estados_ambulancia.py), [domain/estados/estados_emergencia.py](domain/estados/estados_emergencia.py) |
-| **Observer** | Los casos de uso publican hechos sin saber quién los consume; un observador que falla no rompe a los demás | [application/bus_eventos.py](application/bus_eventos.py), [domain/puertos/salida.py](domain/puertos/salida.py) |
-| **Chain of Responsibility** | Criterios clínicos de triaje cuyo orden importa, sin un `if/elif` gigante; agregar una regla no toca las otras | [domain/triaje/reglas.py](domain/triaje/reglas.py) |
-| **Factory / Registry** | El servicio no conoce clases concretas: agregar una gravedad es una clase y una línea en `bootstrap.py` (OCP) | [application/registros.py](application/registros.py), [bootstrap.py](bootstrap.py) |
-| **Null Object** | El paciente NEGRO no se traslada: una estrategia que "no hace nada" evita `if gravedad == NEGRO` | `SinHospitalDestino` en [domain/estrategias/seleccion_hospital.py](domain/estrategias/seleccion_hospital.py) |
+| Patrón                      | Problema concreto que resuelve                                                                                             | Archivo                                                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Strategy**                | Cada gravedad elige ambulancia (y hospital) de forma distinta sin `if` por gravedad en el servicio                         | [domain/estrategias/despacho.py](domain/estrategias/despacho.py), [domain/estrategias/seleccion_hospital.py](domain/estrategias/seleccion_hospital.py)     |
+| **Template Method**         | El algoritmo de selección (filtrar por tipo, respaldo, más cercana) es el mismo; las gravedades solo declaran preferencias | `EstrategiaDespacho.seleccionar_unidad` en [domain/estrategias/despacho.py](domain/estrategias/despacho.py)                                                |
+| **State**                   | Impedir transiciones inválidas (cerrar lo no atendido, liberar una ambulancia disponible) sin `if estado == ...`           | [domain/estados/estados_ambulancia.py](domain/estados/estados_ambulancia.py), [domain/estados/estados_emergencia.py](domain/estados/estados_emergencia.py) |
+| **Observer**                | Los casos de uso publican hechos sin saber quién los consume; un observador que falla no rompe a los demás                 | [application/bus_eventos.py](application/bus_eventos.py), [domain/puertos/salida.py](domain/puertos/salida.py)                                             |
+| **Chain of Responsibility** | Criterios clínicos de triaje cuyo orden importa, sin un `if/elif` gigante; agregar una regla no toca las otras             | [domain/triaje/reglas.py](domain/triaje/reglas.py)                                                                                                         |
+| **Factory / Registry**      | El servicio no conoce clases concretas: agregar una gravedad es una clase y una línea en `bootstrap.py` (OCP)              | [application/registros.py](application/registros.py), [bootstrap.py](bootstrap.py)                                                                         |
+| **Null Object**             | El paciente NEGRO no se traslada: una estrategia que "no hace nada" evita `if gravedad == NEGRO`                           | `SinHospitalDestino` en [domain/estrategias/seleccion_hospital.py](domain/estrategias/seleccion_hospital.py)                                               |
 
 Otros patrones de arquitectura usados (no GoF): **Repository** (puertos de repositorio con
 adaptadores de memoria y SQLite), **Unit of Work** ([adapters/salida/persistencia/sqlite/unidad_de_trabajo.py](adapters/salida/persistencia/sqlite/unidad_de_trabajo.py))

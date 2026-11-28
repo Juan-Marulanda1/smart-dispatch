@@ -1,7 +1,7 @@
 # Diagramas UML — Smart Dispatch
 
 Diagramas en **Mermaid**, generados a partir del código real al cierre de la Fase 8
-(se visualizan en GitHub, en VS Code con la extensión *Markdown Preview Mermaid Support* o en
+(se visualizan en GitHub, en VS Code con la extensión _Markdown Preview Mermaid Support_ o en
 <https://mermaid.live>). Cada vista cubre una capa; los patrones se señalan con notas.
 
 Contenido:
