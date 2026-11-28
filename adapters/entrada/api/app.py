@@ -3,7 +3,12 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from adapters.entrada.api import rutas_ambulancias, rutas_emergencias, rutas_hospitales
+from adapters.entrada.api import (
+    rutas_ambulancias,
+    rutas_emergencias,
+    rutas_hospitales,
+    rutas_simulacion,
+)
 from adapters.entrada.api.manejo_errores import registrar_manejadores
 from bootstrap import Sistema, construir_sistema
 
@@ -43,6 +48,7 @@ def crear_app(sistema: Sistema | None = None, origenes: list[str] | None = None)
     app.include_router(rutas_emergencias.router_triaje)
     app.include_router(rutas_ambulancias.router)
     app.include_router(rutas_hospitales.router)
+    app.include_router(rutas_simulacion.router)
 
     @app.get("/salud", tags=["Salud"], summary="Comprobación de disponibilidad")
     async def salud() -> dict[str, str]:

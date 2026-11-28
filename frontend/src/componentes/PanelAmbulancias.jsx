@@ -18,6 +18,9 @@ export default function PanelAmbulancias({ ambulancias, alCambiar }) {
   return (
     <section className="panel" aria-label="Ambulancias">
       <h2>Ambulancias</h2>
+      <p className="nota">
+        Con la simulación iniciada las unidades avanzan solas; los botones son un control manual opcional.
+      </p>
       <AvisoError error={error} alCerrar={limpiar} />
       <table>
         <thead>

@@ -7,6 +7,7 @@ import { crearApiAmbulancias } from './ambulancias.js';
 import { crearCliente } from './cliente.js';
 import { crearApiEmergencias } from './emergencias.js';
 import { crearApiHospitales } from './hospitales.js';
+import { crearApiSimulacion } from './simulacion.js';
 import { crearApiTriaje } from './triaje.js';
 
 export function crearApi(urlBase, fetchImpl) {
@@ -16,6 +17,7 @@ export function crearApi(urlBase, fetchImpl) {
     ambulancias: crearApiAmbulancias(cliente),
     hospitales: crearApiHospitales(cliente),
     triaje: crearApiTriaje(cliente),
+    simulacion: crearApiSimulacion(cliente),
   };
 }
 

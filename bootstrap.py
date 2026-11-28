@@ -1,9 +1,11 @@
 """Composition root: único lugar que conoce las clases concretas y arma todo por inyección."""
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from adapters.salida.notificacion.auditoria_log import AuditoriaLogAdapter
 from adapters.salida.notificacion.hospital_notificador import HospitalNotificadorAdapter
+from adapters.salida.reloj_simulado import RelojSimuladoAdapter
 from adapters.salida.reloj_sistema import RelojSistemaAdapter
 from application.asignador_hospital import AsignadorHospital
 from application.bus_eventos import BusEventos
@@ -22,7 +24,9 @@ from application.puertos.entrada import (
     ListarPendientesUseCase,
     ReasignarHospitalUseCase,
     RegistrarEmergenciaUseCase,
+    SimularTiempoUseCase,
 )
+from application.simulacion_service import SimulacionService
 from application.registros import RegistroEstrategiasDespacho, RegistroEstrategiasHospital
 from application.triaje_service import TriajeService
 from domain.errores import DatosInvalidosError
@@ -39,7 +43,7 @@ from domain.estrategias.seleccion_hospital import (
     SinHospitalDestino,
 )
 from domain.politicas.prioridad_cola import PoliticaPrioridadCola
-from domain.puertos.salida import RelojPort
+from domain.puertos.salida import RelojAvanzablePort, RelojPort
 from domain.triaje.reglas import (
     ReglaFrecuenciaCardiacaAlterada,
     ReglaFrecuenciaCardiacaCritica,
@@ -67,6 +71,13 @@ class Sistema:
     consultar_emergencias: ConsultarEmergenciasUseCase
     consultar_ambulancias: ConsultarAmbulanciasUseCase
     bus: BusEventos
+    simulacion: SimularTiempoUseCase | None = None  # solo con un reloj avanzable
+
+
+RELOJES: dict[str, Callable[[], RelojPort]] = {
+    "simulado": RelojSimuladoAdapter,
+    "sistema": RelojSistemaAdapter,
+}
 
 
 def construir_cadena_triaje() -> ReglaTriaje:
@@ -101,7 +112,12 @@ def construir_sistema(
     except KeyError:
         raise DatosInvalidosError(f"Persistencia no soportada: {persistencia}") from None
     repos = fabrica(ruta_db)
-    reloj = reloj or RelojSistemaAdapter()
+    if reloj is None:
+        nombre_reloj = os.environ.get("SMART_DISPATCH_RELOJ", "simulado")
+        try:
+            reloj = RELOJES[nombre_reloj]()
+        except KeyError:
+            raise DatosInvalidosError(f"Reloj no soportado: {nombre_reloj}") from None
 
     estrategias = RegistroEstrategiasDespacho()
     estrategias.registrar(Gravedad.ROJO, EstrategiaCodigoRojo())
@@ -132,13 +148,22 @@ def construir_sistema(
     consultas = ConsultasService(
         repos.emergencias, repos.hospitales, repos.ambulancias, politica_cola, reloj
     )
+    ciclo = CicloAmbulanciaService(
+        repos.ambulancias, repos.emergencias, repos.hospitales,
+        repos.unidad_de_trabajo, despacho, bus, reloj,
+    )
+    simulacion = (
+        SimulacionService(
+            repos.ambulancias, repos.emergencias, repos.hospitales,
+            repos.unidad_de_trabajo, ciclo, reloj,
+        )
+        if isinstance(reloj, RelojAvanzablePort)
+        else None
+    )
     return Sistema(
         registrar_emergencia=despacho,
         cancelar_emergencia=despacho,
-        ciclo_ambulancia=CicloAmbulanciaService(
-            repos.ambulancias, repos.emergencias, repos.hospitales,
-            repos.unidad_de_trabajo, despacho, bus, reloj,
-        ),
+        ciclo_ambulancia=ciclo,
         listar_pendientes=consultas,
         evaluar_triaje=triaje,
         reasignar_hospital=hospitales,
@@ -147,4 +172,5 @@ def construir_sistema(
         consultar_emergencias=consultas,
         consultar_ambulancias=consultas,
         bus=bus,
+        simulacion=simulacion,
     )

@@ -9,6 +9,7 @@ export function apiFalsa(sobrescribir = {}) {
     ambulancias: { listar: vi.fn(), ejecutar: vi.fn() },
     hospitales: { listar: vi.fn(), darAlta: vi.fn() },
     triaje: { evaluar: vi.fn() },
+    simulacion: { estado: vi.fn(), avanzar: vi.fn() },
     ...sobrescribir,
   };
 }

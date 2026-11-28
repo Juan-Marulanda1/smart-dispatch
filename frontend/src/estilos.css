@@ -100,3 +100,16 @@ th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--borde); 
 .aviso-error .cerrar { margin-left: auto; background: none; color: inherit; font-size: 1.1rem; padding: 0 4px; }
 .exito { color: var(--exito); margin: 4px 0 0; font-size: 0.9rem; }
 .vacio, .cargando { color: var(--suave); }
+
+/* Simulación: las ambulancias se deslizan entre ticks y el reloj va sobre el mapa. */
+.leaflet-marker-icon.icono-mapa {
+  transition: transform 1s linear, margin 0.6s ease;
+}
+.leaflet-zoom-anim .leaflet-marker-icon.icono-mapa { transition: none; }
+
+.reloj-simulacion {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: var(--tarjeta); padding: 8px 12px; border-radius: 8px; margin-bottom: 12px;
+}
+.reloj-simulacion .hora { font-variant-numeric: tabular-nums; font-weight: 600; }
+.nota { margin: 0 0 8px; color: var(--suave); font-size: 0.85rem; }

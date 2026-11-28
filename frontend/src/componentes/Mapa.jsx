@@ -1,7 +1,10 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMapEvents } from 'react-leaflet';
+import {
+  CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents,
+} from 'react-leaflet';
 import { CENTRO } from '../dominio/constantes.js';
+import { destinoDeAmbulancia, huecosJuntoAHospital } from '../dominio/posicion.js';
 import {
   COLOR_ESTADO_AMBULANCIA,
   COLOR_GRAVEDAD,
@@ -11,13 +14,28 @@ import {
   ETIQUETA_TIPO_AMBULANCIA,
 } from '../dominio/presentacion.js';
 
-const icono = (emoji, color) =>
-  L.divIcon({
-    className: 'icono-mapa',
-    html: `<span style="border-color:${color}">${emoji}</span>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-  });
+/** Separación (px) entre el centro del hospital y la ambulancia estacionada a su lado. */
+const SEPARACION_PX = 36;
+
+// Los iconos se cachean: si cada render creara uno nuevo, Leaflet reemplazaría el elemento
+// del marcador y se perdería la animación de desplazamiento entre ticks.
+const cacheIconos = new Map();
+const icono = (emoji, color, hueco = null) => {
+  const clave = `${emoji}|${color}|${hueco}`;
+  if (!cacheIconos.has(clave)) {
+    const dx = hueco === null ? 0 : SEPARACION_PX * (hueco + 1);
+    cacheIconos.set(
+      clave,
+      L.divIcon({
+        className: 'icono-mapa',
+        html: `<span style="border-color:${color}">${emoji}</span>`,
+        iconSize: [30, 30],
+        iconAnchor: [15 - dx, 15],
+      }),
+    );
+  }
+  return cacheIconos.get(clave);
+};
 
 function ClicEnMapa({ alElegirPunto }) {
   useMapEvents({ click: (e) => alElegirPunto({ lat: e.latlng.lat, lng: e.latlng.lng }) });
@@ -26,6 +44,7 @@ function ClicEnMapa({ alElegirPunto }) {
 
 export default function Mapa({ tablero, punto, alElegirPunto, alSeleccionarEmergencia }) {
   const { ambulancias, emergencias, hospitales } = tablero;
+  const huecos = huecosJuntoAHospital(ambulancias, hospitales);
   return (
     <MapContainer center={CENTRO} zoom={13} className="mapa">
       <TileLayer
@@ -58,11 +77,22 @@ export default function Mapa({ tablero, punto, alElegirPunto, alSeleccionarEmerg
         </CircleMarker>
       ))}
 
+      {ambulancias.map((a) => {
+        const destino = destinoDeAmbulancia(a, emergencias, hospitales);
+        return destino && (
+          <Polyline
+            key={`ruta-${a.id}`}
+            positions={[[a.latitud, a.longitud], destino]}
+            pathOptions={{ color: COLOR_ESTADO_AMBULANCIA[a.estado], dashArray: '6', weight: 2 }}
+          />
+        );
+      })}
+
       {ambulancias.map((a) => (
         <Marker
           key={a.id}
           position={[a.latitud, a.longitud]}
-          icon={icono('🚑', COLOR_ESTADO_AMBULANCIA[a.estado])}
+          icon={icono('🚑', COLOR_ESTADO_AMBULANCIA[a.estado], huecos[a.id] ?? null)}
         >
           <Popup>
             <strong>{a.id}</strong> ({ETIQUETA_TIPO_AMBULANCIA[a.tipo]})<br />
