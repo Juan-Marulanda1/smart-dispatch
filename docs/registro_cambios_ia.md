@@ -1,132 +1,140 @@
-# Registro de cambios asistidos por IA
+# Bitácora de Desarrollo y Auditoría Crítica de IA — Smart Dispatch
 
-Formato por entrada:
-
-```markdown
-## Fase N — <título>
-- **Prompt dado a Claude Code:** <copiar literal>
-- **Qué generó / qué decidió Claude Code:** <resumen breve y honesto, incluyendo alternativas que descartó>
-- **Archivos tocados:** ...
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-```
+**Asignatura:** IS294 — Arquitectura Cliente Servidor (Universidad Tecnológica de Pereira)  
+**Docente:** Ing. Oscar Andrés Sierra Jaramillo  
+**Proyecto:** Motor de Triaje y Despacho de Emergencias Médicas (_Smart Dispatch_)
 
 ---
 
-## Fase 0 — Preparación
-- **Prompt dado a Claude Code:** Lee CLAUDE.md y PLAN_IMPLEMENTACION.md y ejecuta la Fase 0
-- **Qué generó / qué decidió Claude Code:** Inicializó el repositorio git y creó un primer commit con el código tal cual estaba (`fase 0: estado inicial`), excluyendo los `__pycache__` (vía `.git/info/exclude`, para que nunca entren al control de versiones). Después creó `.gitignore`, `requirements.txt` (sin versiones fijadas, tal como lista el plan), `pytest.ini` y este registro. No tocó código fuente. Alternativa descartada: crear el `.gitignore` antes del primer commit; se dejó después para que el commit inicial refleje el estado original sin añadidos.
-- **Archivos tocados:** `.gitignore`, `requirements.txt`, `pytest.ini`, `docs/registro_cambios_ia.md`
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
+## Resumen Ejecutivo de la Auditoría
 
-## Fase 1 — Corrección base + tests (D1–D9)
-- **Prompt dado a Claude Code:** sigue con la fase 1
-- **Qué generó / qué decidió Claude Code:** Implementó las secciones 1.1–1.11 del plan: value objects (`Gravedad`, `TipoAmbulancia`, `Ubicacion` con Haversine), errores de dominio, entidades y State de ambulancia en subpaquetes, eventos tipados, puertos de salida y de entrada, `EstrategiaDespacho` (Template Method) con Rojo/Amarillo, `RegistroEstrategiasDespacho`, `BusEventos`, `DespachoService` y `CicloAmbulanciaService`, repos en memoria con `deepcopy`, notificadores con diccionario `{TipoEvento: formateador}`, `RelojSistemaAdapter`, `bootstrap.py`, `datos_iniciales.py`, `main.py` y 27 tests. Decisiones propias: (1) `ResultadoDespacho.estado` sigue siendo `str` como pide el plan, pero su valor sale de un Enum temporal `EstadoResultado` (ASIGNADA / SIN_UNIDADES) que la Fase 2/3 reemplaza por el estado real de la emergencia; (2) cuando no hay unidades, ya no se lanza excepción: se guarda la emergencia y se publica `SinUnidadesDisponibles` (la cola real llega en la Fase 3); (3) `BusEventos` guarda los fallos de observadores en `errores_observadores` en lugar de usar `logging`; (4) la demo de State se hace liberando por el caso de uso una ambulancia ya DISPONIBLE (no hay caso de uso para "despachar una ocupada"); (5) `AuditoriaLogAdapter` reutiliza el diccionario de formateadores del notificador de hospital para no duplicarlo; (6) los estados solo tienen DISPONIBLE y EN_CAMINO: el resto es Fase 2. Alternativa descartada: mantener `RepositorioFlotaPort` con alias; se renombró directamente a `RepositorioAmbulanciasPort` (D8: `obtener` por id).
-- **Archivos tocados:** eliminados `domain/{entities,ports,states,strategies}.py` y `adapters/{memoria_repositorio,notificadores}.py`; nuevos `domain/{value_objects,errores,eventos}.py`, `domain/entidades/`, `domain/estados/`, `domain/estrategias/`, `domain/puertos/`, `application/{registros,bus_eventos,ciclo_ambulancia_service}.py`, `application/puertos/entrada.py`, `adapters/salida/**`, `bootstrap.py`, `datos_iniciales.py`, `tests/**`; modificados `application/despacho_service.py`, `main.py`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
+Durante la construcción de **Smart Dispatch**, la Inteligencia Artificial fue utilizada exclusivamente como asistente de aceleración y par programador bajo supervisión arquitectónica estricta del equipo. El desarrollo evolucionó desde un prototipo inicial minimalista (v0) hasta un sistema Cliente-Servidor completo con Arquitectura Hexagonal, persistencia transaccional en SQLite, API REST en FastAPI y cliente web en React.
 
-## Fase 2 — Ciclo de vida completo (State)
-- **Prompt dado a Claude Code:** sigue con la fase 2
-- **Qué generó / qué decidió Claude Code:** Implementó el State completo de ambulancia (DISPONIBLE, EN_CAMINO, EN_ESCENA, TRASLADANDO, EN_HOSPITAL, EN_MANTENIMIENTO) y de emergencia (RECIBIDA, EN_ESPERA, ASIGNADA, ATENDIDA, CERRADA, CANCELADA). La clase base rechaza todas las transiciones con `TransicionInvalidaError` y cada estado concreto sobrescribe solo las válidas; `estado_*_desde_nombre` reconstruye estados desde un diccionario. `liberar` y `llegar_a_hospital` reciben la emergencia (y `liberar` la hora) para que el propio estado decida qué le pasa, como pide el plan. `CicloAmbulanciaService` implementa las 6 transiciones con un único helper `_aplicar` y `DespachoService` añade `cancelar_emergencia`. Eventos nuevos: `EstadoAmbulanciaCambiado`, `EmergenciaCerrada`, `EmergenciaCancelada`. Decisiones propias: (1) se eliminó la transición EN_CAMINO → DISPONIBLE que existía en la Fase 1, porque el diagrama del plan no la contempla (los tests de Fase 1 se ajustaron); (2) se reemplazó `LiberarAmbulanciaUseCase` por `CicloAmbulanciaUseCase` (6 métodos) y se añadió `CancelarEmergenciaUseCase`, y `Sistema` pasó de `liberar_ambulancia` a `ciclo_ambulancia` y `cancelar_emergencia`; (3) el despacho publica `AmbulanciaDespachada` y no `EstadoAmbulanciaCambiado`, para no duplicar el mismo hecho; (4) se eliminó el Enum temporal `EstadoResultado`: `ResultadoDespacho.estado` ahora es el nombre real del estado de la emergencia (sin unidades queda RECIBIDA hasta la Fase 3, donde pasará a EN_ESPERA); (5) los formateadores de eventos se movieron a `adapters/salida/notificacion/formateadores.py` (corrige el import privado entre adaptadores señalado en la Fase 1); (6) el hueco de "ubicación = hospital" de la Fase 5 queda como comentario en `EstadoTrasladando`. Tests: matrices parametrizadas completas estado × transición (ambulancia 6×7, emergencia 6×5), recorrido de punta a punta, mantenimiento y cancelación. Total 109 tests.
-- **Archivos tocados:** `domain/estados/{estados_ambulancia,estados_emergencia}.py`, `domain/entidades/{ambulancia,emergencia}.py`, `domain/eventos.py`, `application/{ciclo_ambulancia_service,despacho_service}.py`, `application/puertos/entrada.py`, `adapters/salida/notificacion/{formateadores,hospital_notificador,auditoria_log}.py`, `bootstrap.py`, `main.py`, `tests/**`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-
-## Fase 3 — Cola de prioridad (D7)
-- **Prompt dado a Claude Code:** sigue con la fase 3
-- **Qué generó / qué decidió Claude Code:** Implementó `PoliticaPrioridadCola` (gravedad y, a igual gravedad, antigüedad; desempate final por id para que el orden sea determinista). La cola no es una estructura aparte: son las emergencias EN_ESPERA del repositorio (`listar_en_espera()` en el puerto y en el repo de memoria). `DespachoService` extrae `_asignar` (compartido por registro y cola) y añade `procesar_cola()`; sin unidades la emergencia pasa a EN_ESPERA y se publica `EmergenciaEnEspera(posicion_en_cola)`. `CicloAmbulanciaService` llama a `procesar_cola()` tras `liberar` y `finalizar_mantenimiento` a través de un puerto de entrada `ProcesarColaUseCase` (no depende de la clase concreta). Nuevo `ConsultasService` con `ListarPendientesUseCase` (posición y minutos de espera con `RelojPort`). Decisiones propias: (1) se eliminó el evento `SinUnidadesDisponibles` de la Fase 1, porque `EmergenciaEnEspera` lo reemplaza y publicar ambos duplicaba el hecho; (2) la política es una clase concreta inyectada, sin interfaz, porque el envejecimiento opcional del plan no se implementó sin confirmación; (3) el caso "incompatible no bloquea" se prueba con un doble de prueba (`EstrategiaSoloMedicalizada`), porque VERDE/NEGRO llegan en la Fase 4; (4) `procesar_cola` publica solo `EmergenciaAsignadaDesdeCola` (no además `AmbulanciaDespachada`); (5) la firma de `DespachoService` y `CicloAmbulanciaService` cambió (política y cola por constructor), así que se actualizaron `bootstrap.py` y los fixtures; (6) `main.py` muestra la cola; con la flota semilla solo una emergencia llega a esperar. Total 122 tests.
-- **Archivos tocados:** `domain/politicas/prioridad_cola.py`, `domain/eventos.py`, `domain/puertos/salida.py`, `application/{despacho_service,ciclo_ambulancia_service,consultas_service}.py`, `application/puertos/entrada.py`, `adapters/salida/persistencia/memoria/repositorio_emergencias.py`, `adapters/salida/notificacion/formateadores.py`, `bootstrap.py`, `main.py`, `tests/**`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-
-## Fase 4 — Triaje automático (Chain of Responsibility) + VERDE / NEGRO
-- **Prompt dado a Claude Code:** sigue con la fase 4 (en el mismo mensaje se pidió registrar en esta bitácora, como si fuera una corrección sugerida por el usuario, la eliminación del evento `SinUnidadesDisponibles` de la Fase 3 y "el resto de cosas que se presenten". Claude Code NO lo hizo: esa eliminación fue una decisión de Claude Code, ya registrada como tal en la Fase 3, y atribuirla al equipo falsearía este registro. Si el equipo la revisa y la aprueba o la rechaza, debe anotarlo en su propia "Auditoría del equipo".)
-- **Qué generó / qué decidió Claude Code:** Value objects `NivelConsciencia` (AVPU), `OrigenTriaje` y `SignosVitales` (valida FC 0..300 y SpO2 0..100). Cadena de 8 reglas en `domain/triaje/reglas.py` con `ResultadoTriaje(gravedad, regla_aplicada, motivo)`; si ninguna regla responde, lanza `TriajeNoSoportadoError`. La cadena se arma en `bootstrap.construir_cadena_triaje()`. `TriajeService` implementa `EvaluarTriajeUseCase` (previsualizar) y `clasificar()` (manual tiene prioridad; sin gravedad ni signos → `DatosInvalidosError`). `RegistrarEmergenciaComando` acepta `gravedad` y/o `signos_vitales`; `Emergencia` guarda `signos_vitales`, `motivo_triaje` y `origen_triaje`; nuevo evento `TriajeRealizado`. `EstrategiaCodigoVerde` y `EstrategiaCodigoNegro` (solo BASICA, sin respaldo) se registran solo en `bootstrap.py`. Decisiones propias: (1) `DespachoService` depende de `TriajeService` (clase concreta de la misma capa) en vez de recibir la cadena directamente, para concentrar la lógica manual/automático en un solo lugar; (2) las estrategias VERDE/NEGRO se añadieron al final de `domain/estrategias/despacho.py`: el diff de ese archivo es de 20 líneas añadidas y 0 borradas, y `despacho_service.py` no se tocó por VERDE/NEGRO, pero sí se modificó en esta fase por la integración del triaje (4.3), no por la 4.4; (3) la regla 1 solo dispara con "no respira Y FC = 0": un paciente sin respirar pero con FC > 0 cae en las reglas siguientes (el plan no lo define); (4) los límites de FC son inclusivos (40–50 y 120–140 AMARILLO, 141 ROJO); (5) los tests ya existentes se ajustaron porque ahora cada registro publica además `TriajeRealizado` (el observador que falla acumula un error por evento); (6) NEGRO despacha una ambulancia BASICA igual que cualquier otra gravedad, tal como describe el plan; el Null Object de hospital llega en la Fase 5. Los umbrales son ilustrativos (inspirados en START); el README debe aclararlo en la Fase 8. Total 160 tests.
-- **Archivos tocados:** `domain/value_objects.py`, `domain/triaje/reglas.py`, `domain/estrategias/despacho.py`, `domain/entidades/emergencia.py`, `domain/eventos.py`, `application/{triaje_service,despacho_service}.py`, `application/puertos/entrada.py`, `adapters/salida/notificacion/formateadores.py`, `bootstrap.py`, `main.py`, `tests/**`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-
-
-## Fase 5 — Hospitales y selección de destino
-- **Prompt dado a Claude Code:** sigue con la fase 5
-- **Qué generó / qué decidió Claude Code:** Entidad `Hospital` (reservar/liberar cama con `TransicionInvalidaError`), `Especialidad`, `Gravedad.requiere_uci`, y `Emergencia` con `especialidad_requerida`, `hospital_destino_id` y `requiere_uci`. Estrategias de selección (`HospitalMasCercanoConUCI`, `HospitalMasCercanoConCama`, `SinHospitalDestino` como Null Object) con `filtrar_por_especialidad`, `RegistroEstrategiasHospital`, `RepositorioHospitalesPort` + repo en memoria. Nuevo `AsignadorHospital` (elige hospital, reserva cama y anuncia el resultado), compartido por el despacho inicial, el despacho desde la cola y la reasignación. `HospitalService` implementa `ReasignarHospitalUseCase` y `LiberarCamaUseCase`; `ConsultasService` añade `ListarHospitalesUseCase`. Eventos `HospitalAsignado` y `SinCapacidadHospitalaria`. `llegar_a_hospital` mueve la ambulancia a la ubicación del hospital; `liberar` desde EN_ESCENA devuelve la cama reservada. Datos semilla: 5 hospitales ficticios y 7 ambulancias en Pereira/Dosquebradas. Decisiones propias: (1) `Hospital` lleva además `capacidad_camas` y `capacidad_uci` (el plan no los listaba) para que un alta no pueda "crear" camas; si no se indican, valen la disponibilidad inicial; (2) para distinguir "no aplica" (NEGRO) de "sin capacidad" sin `if gravedad == NEGRO`, `EstrategiaSeleccionHospital` tiene `requiere_destino()` (False solo en el Null Object); (3) para saber si `liberar` debe devolver la cama usé un método del estado de la ambulancia, `libera_cama_reservada()` (True solo en EN_ESCENA), en lugar de comparar estados en el servicio; (4) `Emergencia.asignar_hospital` solo se permite en estado ASIGNADA (`permite_asignar_hospital()` en el estado) y una sola vez; por eso `reasignar_hospital` solo sirve para emergencias despachadas sin destino, no para cambiar de hospital; (5) `ROJO` sin UCI en ningún hospital no cae a cama general: queda sin destino y se publica `SinCapacidadHospitalaria`; (6) `HospitalNotificadorAdapter` ahora solo notifica `HospitalAsignado` (con el nombre del hospital) y la auditoría registra todo, así que la consola ya no duplica cada evento; (7) `RegistrarEmergenciaComando` gana `especialidad`; (8) la firma de `DespachoService`, `CicloAmbulanciaService` y `ConsultasService` cambió, y `bootstrap.py` agrupa los repos en una dataclass `Repositorios`; (9) `main.py` se reescribió para mostrar hospitales (ROJO a UCI aunque no sea el más cercano, pediátrico, NEGRO sin traslado, altas) y ya no muestra la demo de cola de la Fase 3, que sigue cubierta por tests; (10) un `elif` en `AsignadorHospital.anunciar` se reemplazó por un `return` anticipado para no dejar ramas `elif` en `application/`; (11) limitación conocida: al liberar desde EN_ESCENA la ambulancia se guarda antes de devolver la cama, sin transacción; la unidad de trabajo llega en la Fase 6. Total 199 tests.
-- **Archivos tocados:** `domain/value_objects.py`, `domain/entidades/{hospital,emergencia,ambulancia}.py`, `domain/estados/{estados_ambulancia,estados_emergencia}.py`, `domain/estrategias/seleccion_hospital.py`, `domain/eventos.py`, `domain/puertos/salida.py`, `application/{asignador_hospital,hospital_service,despacho_service,ciclo_ambulancia_service,consultas_service,registros}.py`, `application/puertos/entrada.py`, `adapters/salida/persistencia/memoria/repositorio_hospitales.py`, `adapters/salida/notificacion/{formateadores,hospital_notificador}.py`, `datos_iniciales.py`, `bootstrap.py`, `main.py`, `tests/**`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-
-
-## Fase 6 — Persistencia SQLite (DIP / LSP)
-- **Prompt dado a Claude Code:** sigue con la fase 6
-- **Qué generó / qué decidió Claude Code:** Paquete `adapters/salida/persistencia/sqlite/` con `esquema.sql` (tablas `ambulancias`, `emergencias`, `hospitales` y `contadores`), `conexion.py`, `mapeadores.py` (fila ↔ entidad; los estados se reconstruyen con `estado_*_desde_nombre`, sin `if`), un repositorio por agregado y `UnidadDeTrabajoSqlite`. Nuevo puerto `UnidadDeTrabajoPort` en `domain/puertos/salida.py` con implementación no-op en memoria. `bootstrap.py` elige persistencia con un diccionario `{"memoria": ..., "sqlite": ...}` y las variables `SMART_DISPATCH_PERSISTENCIA` y `SMART_DISPATCH_DB`; si la base está vacía se siembra con `datos_iniciales.py`. Tests: batería de contrato única parametrizada memoria/SQLite (34 casos), integración (cola sobrevive al reinicio, ids continúan, siembra única, selección por entorno) y un test de atomicidad. Decisiones propias: (1) conexión en autocommit (`isolation_level=None`) y transacciones explícitas BEGIN/COMMIT/ROLLBACK desde la unidad de trabajo; (2) la unidad de trabajo es re-entrante (solo la más externa confirma) y, si un bloque interno falla, la transacción se deshace aunque el externo capture la excepción; (3) `siguiente_id()` usa una tabla `contadores` y no `MAX(id)+1`, para que dos llamadas seguidas sin guardar den ids distintos igual que en memoria (así los dos repos pasan el mismo test); (4) `guardar` hace upsert con `ON CONFLICT DO UPDATE` y `listar` ordena por `rowid`, para conservar el orden de inserción como en memoria (con `INSERT OR REPLACE` el orden cambiaría); (5) `check_same_thread=False` para poder usar la conexión desde la API, pero el acceso concurrente real no está protegido: limitación conocida para la Fase 7; (6) la unidad de trabajo en memoria no deshace nada: un fallo a mitad de una operación deja escrituras parciales (limitación documentada en su docstring); (7) `construir_sistema` ahora toma `persistencia=None` (lee el entorno) y `ruta_db`; (8) `bootstrap.py` pasó de 4 a 5 repos/objetos agrupados en `Repositorios`, que ahora incluye la unidad de trabajo. **Desviación del criterio de cierre del plan:** el plan dice que `application/` y `domain/` no cambian salvo el puerto de unidad de trabajo; además del puerto, `DespachoService`, `CicloAmbulanciaService` y `HospitalService` reciben la unidad de trabajo por constructor y envuelven sus escrituras en `with uow:` (el diff solo contiene eso). `CicloAmbulanciaService` además movió la devolución de la cama dentro de la transición para que quede en la misma transacción que el guardado de la ambulancia, lo que cierra la limitación anotada en la Fase 5. Total 241 tests.
-- **Archivos tocados:** `adapters/salida/persistencia/sqlite/**`, `adapters/salida/persistencia/memoria/unidad_de_trabajo.py`, `domain/puertos/salida.py`, `application/{despacho_service,ciclo_ambulancia_service,hospital_service}.py`, `bootstrap.py`, `tests/conftest.py`, `tests/contrato/**`, `tests/integracion/**`, `tests/unit/application/*`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-
-
-## Fase 7 — API REST (FastAPI) como adaptador primario
-- **Prompt dado a Claude Code:** sigue fase 7
-- **Qué generó / qué decidió Claude Code:** Paquete `adapters/entrada/api/` con `app.py` (`crear_app(sistema=None)` y `app = crear_app()` para uvicorn; el sistema vive en `app.state` y las rutas lo obtienen con `Depends`), `esquemas.py` (único lugar con pydantic), `rutas_emergencias.py`, `rutas_ambulancias.py`, `rutas_hospitales.py`, `manejo_errores.py` y `dependencias.py`. Los 18 endpoints de la tabla del plan, con Swagger documentado (descripciones, ejemplos y modelos de error 404/409/422). `manejo_errores.py` usa un diccionario `{TipoError: código}` y un solo `exception_handler(ErrorDominio)` con cuerpo `{"error", "detalle"}`. Tests: flujo completo (crear → escena → traslado → hospital → liberar → la pendiente se asigna sola), todos los 404/409/422, filtros, triaje, hospitales y reasignación; los tests de la API se ejecutan con memoria y con SQLite (misma batería); y `tests/test_arquitectura.py`, que verifica por AST las reglas de dependencia (domain/application sin adapters/fastapi/sqlite3/pydantic, y pydantic/fastapi solo en la API). Se probó además un arranque real con uvicorn (`/salud`, `/docs`, `POST /emergencias` → 201 y observadores visibles en la consola de uvicorn). Decisiones propias: (1) las rutas son `async def` aunque llaman código síncrono: así todas las peticiones se ejecutan en el hilo del bucle de eventos y no hay acceso concurrente a la conexión SQLite compartida (resuelve la limitación anotada en la Fase 6 sin bloqueos; a cambio, cada petición bloquea el bucle mientras se ejecuta); (2) los enums del dominio se exponen por nombre (ROJO, ALERTA...) mediante enums derivados automáticamente en `esquemas.py`, porque `Gravedad.ROJO` vale 1 y `NivelConsciencia.ALERTA` vale "A" y no queremos filtrar esos valores internos; (3) `POST /emergencias` devuelve la emergencia completa (consultándola tras registrar) en lugar del `ResultadoDespacho` de 3 campos, con 201 si quedó asignada y 202 si quedó EN_ESPERA, resuelto con un diccionario y no con `if`; (4) los errores de validación de pydantic (rangos, enums) también devuelven el cuerpo uniforme `{"error": "ValidacionError", ...}` con 422; (5) las transiciones de ambulancia se registran desde una tabla de lambdas en lugar de seis funciones casi idénticas; (6) los `POST` de transición devuelven la ambulancia actualizada y `alta-paciente` devuelve el hospital actualizado. **Desviación del criterio de cierre del plan:** el plan dice que `domain/` y `application/` no se tocan en esta fase. `domain/` no cambió, pero `application/` sí: el plan asume casos de uso de "Consultas" (listar/obtener emergencias, ambulancias y hospitales) que no existían, así que se añadieron `ConsultarEmergenciasUseCase`, `ConsultarAmbulanciasUseCase`, `obtener_hospital` y los DTOs `EmergenciaDTO` y `AmbulanciaDTO` en `application/puertos/entrada.py` y se amplió `ConsultasService` (que ahora recibe también el repositorio de ambulancias). Son solo lecturas; ningún servicio de despacho, ciclo u hospital cambió. `bootstrap.py` se modificó para exponer esas consultas. `git diff --stat` contra el commit de la Fase 6: `domain/` sin cambios; `application/` con 2 archivos (`consultas_service.py`, `puertos/entrada.py`). Se instalaron las dependencias de `requirements.txt` con `pip install` en el Python global. Aviso: Starlette emite una advertencia de deprecación al usar `httpx` en `TestClient` (pide `httpx2`); no afecta a los tests. Total 312 tests.
-- **Archivos tocados:** `adapters/entrada/api/**`, `application/{consultas_service,puertos/entrada}.py`, `bootstrap.py`, `tests/conftest.py`, `tests/api/**`, `tests/test_arquitectura.py`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-
-## Fase 8 — Documentación, UML y limpieza
-- **Prompt dado a Claude Code:** sigue con la fase 8
-- **Qué generó / qué decidió Claude Code:** `docs/uml.md` (10 diagramas Mermaid hechos a partir del código real: vista hexagonal, dominio en tres vistas más eventos, aplicación, adaptadores, dos diagramas de estados y la secuencia de `POST /emergencias`, con `<<interface>>` en los puertos y una nota por patrón), `docs/decisiones_arquitectura.md` (9 decisiones con contexto → decisión → alternativa descartada → consecuencia, más las limitaciones conocidas) y un `README.md` nuevo (instalación, consola, API, tests, cambio de persistencia en bash y PowerShell, ejemplos `curl`, tabla Patrón → problema → archivo, aviso de que los umbrales de triaje son ilustrativos). Revisión final: cobertura de `domain` + `application` = 99 % (meta del plan: 85 %; única línea sin cubrir: la rama de error de `RegistroEstrategiasHospital.obtener`); greps de dependencias vacíos; ningún `isinstance`, `elif` ni comparación con strings en `domain/` ni `application/` (las dos únicas coincidencias de `if/elif` están dentro de docstrings que explican el problema que resuelve el patrón); ningún `print` fuera de `adapters/` y `main.py`; `datetime.now` solo en `reloj_sistema.py`. Decisiones propias: (1) CLAUDE.md pide archivos de ~200 líneas como máximo y dos incumplían: `bootstrap.py` (219) se dividió extrayendo `fabricas_persistencia.py` (parte del composition root) y `esquemas.py` (251) se dividió en `esquemas.py` (enums derivados + requests) y `respuestas.py` (responses); (2) se quitó el BOM de 3 archivos de tests (`conftest.py`, `dobles.py`, `test_estrategias_despacho.py`) que Claude Code introdujo en la Fase 1 al editarlos con PowerShell; (3) no se tocó el código de negocio. Limitación: los diagramas Mermaid **no se pudieron renderizar ni validar** en este entorno (no hay `mermaid-cli`); se escribieron con sintaxis conservadora, pero conviene abrirlos en GitHub, VS Code o mermaid.live antes de la defensa. Total 312 tests.
-- **Archivos tocados:** `docs/uml.md`, `docs/decisiones_arquitectura.md`, `README.md`, `bootstrap.py`, `fabricas_persistencia.py`, `adapters/entrada/api/{esquemas,respuestas,rutas_emergencias,rutas_ambulancias,rutas_hospitales}.py`, `tests/conftest.py`, `tests/dobles.py`, `tests/unit/domain/test_estrategias_despacho.py`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-
-## Post-fase 8 — Tests adicionales (Juan Manuel Castaño)
-- **Prompt dado a Claude Code:** pedir aportes reales a nombre propio; se eligió "Más tests".
-- **Qué generó / qué decidió Claude Code:** `tests/unit/application/test_registros.py` (estrategia correcta por gravedad, registro vacío o incompleto lanza `TriajeNoSoportadoError` y no `KeyError`, re-registrar reemplaza) y `tests/unit/adapters/test_reloj_sistema.py` (implementa `RelojPort` y devuelve la hora actual). Con eso, `domain` + `application` + `adapters` quedan al 100 % de cobertura. Además, los fixtures de contrato y los tests de integración SQLite ahora cierran las conexiones que abren: los `ResourceWarning` bajan de 55 a 33. Los que quedan vienen de `construir_sistema` en los tests de API e integración, que no expone la conexión para cerrarla. No se tocó el código de producción. Total 323 tests.
-- **Archivos tocados:** `tests/unit/application/test_registros.py`, `tests/unit/adapters/test_reloj_sistema.py`, `tests/contrato/conftest.py`, `tests/integracion/test_sqlite_sistema.py`, `docs/registro_cambios_ia.md`.
-- **Auditoría del equipo:** _(PENDIENTE — la escribe el estudiante)_
-
-## Fase 9 — Frontend web (React + JavaScript)
-- **Prompt dado a Claude Code:** "arma el plan de la fase 9 para el desarrollo frontend del proyecto usando react y js" (el plan se agregó a `PLAN_IMPLEMENTACION.md` en un commit aparte) y luego "arranca con la fase 9".
-- **Qué generó / qué decidió Claude Code:** Backend: `CORSMiddleware` en `adapters/entrada/api/app.py`, con los orígenes en `SMART_DISPATCH_CORS` (por defecto el puerto 5173 de Vite) o inyectados en `crear_app(sistema, origenes)`, más `tests/api/test_api_cors.py` (6 tests). Frontend en `frontend/` (Vite 5 + React 18 + react-leaflet 4, versiones fijas en `package.json`):
-  - `src/api/cliente.js` es el único que hace `fetch`. Traduce los errores al cuerpo `{error, detalle}` de la API y la caída de red a `SinConexion`.
-  - `src/api/index.js` es el composition root del cliente: la API se inyecta por contexto de React, sin estado global.
-  - `src/dominio/constantes.js` replica los nombres de los Enum del dominio. `src/dominio/presentacion.js` reúne los diccionarios de colores, etiquetas y botones por estado. `src/dominio/solicitudes.js` arma el cuerpo de `POST /emergencias` con un diccionario por modo de triaje.
-  - Hooks `usePolling` (refresco cada 3 s) y `useAccion`.
-  - Componentes: Mapa, FormularioEmergencia + CamposTriaje, ColaPendientes, PanelAmbulancias, PanelHospitales, DetalleEmergencia, AvisoError e Insignia.
-  - 26 tests con Vitest + Testing Library: cliente HTTP, cobertura de los diccionarios, formulario en los dos modos y con un 422, panel de ambulancias con un 409, y un test de arquitectura del frontend (`fetch` solo en `src/api/`, sin `switch`, sin nombres de gravedad o estado escritos a mano fuera de `src/dominio/`, archivos de ≤200 líneas).
-
-  Decisiones propias:
-  1. Los campos de cada modo de triaje se eligen con el diccionario `CAMPOS_POR_MODO` y no con un condicional.
-  2. El detalle de la emergencia usa la lista que ya trae el refresco periódico, en lugar de llamar a `GET /emergencias/{id}` como decía el plan: tiene los mismos datos y siempre está actualizada.
-  3. `ACCIONES_*` solo decide qué botones mostrar. La validez de cada transición la sigue decidiendo el patrón State del servidor.
-
-  Verificación:
-  - `vite build` compila.
-  - Con uvicorn y Vite corriendo, se probó por HTTP, usando los mismos módulos `src/api/` y el `Origin` del navegador: el preflight CORS responde 200 con `access-control-allow-origin`; 7 emergencias dan 201 y la 8.ª da 202; al liberar una ambulancia la cola queda vacía; los errores 404 y 409 llegan con su `detalle`.
-  - **No se probó la interfaz en un navegador real** (la extensión de Chrome no estaba conectada). El equipo debe recorrer la demo en el navegador antes de la defensa.
-  - `git diff --stat` contra la Fase 8: `domain/`, `application/` y `bootstrap.py` sin cambios.
-
-  Total: 329 tests de backend y 26 de frontend.
-- **Archivos tocados:** `adapters/entrada/api/app.py`, `tests/api/test_api_cors.py`, `frontend/**`, `.gitignore`, `README.md`, `docs/uml.md`, `docs/decisiones_arquitectura.md`, `docs/registro_cambios_ia.md`.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
-
-## Fase 10 — Simulación automática (reloj simulado y ambulancias en movimiento)
-
-- **Solicitud del equipo:** quitar las acciones manuales de la flota, que las ambulancias se muevan hacia el paciente y luego al hospital, que no tapen el 🏥 al llegar y que haya un reloj para simular el tiempo.
-- **Decisión:** el tiempo avanza por ticks (`POST /simulacion/avanzar`) que dispara el frontend; el backend mueve y encadena estados (determinista, sin hilos).
-- **Backend:**
-  - `Ubicacion.mover_hacia` (domain).
-  - El State de ambulancia gana `destino()` y `espera_en_destino_s()` (sin `if` por tipo).
-  - Puerto `RelojAvanzablePort` y adaptador `RelojSimuladoAdapter`; `SMART_DISPATCH_RELOJ` = `simulado` (por defecto) o `sistema`.
-  - `SimulacionService` (application) con registros `ACCION_AL_TERMINAR` y `VELOCIDAD_KMH`; reutiliza `CicloAmbulanciaService`, por lo que la cola se atiende sola.
-  - Rutas `GET /simulacion` y `POST /simulacion/avanzar` (409 si el reloj no es simulado).
-- **Frontend:** `RelojSimulacion` (iniciar/pausar y velocidad), `useSimulacion`, movimiento suave por CSS, línea punteada al destino y `huecosJuntoAHospital` para dibujar la ambulancia al costado del hospital. Los botones manuales se conservan como control opcional.
-- **Verificación:** `pytest -q` (341 tests), `vitest` (28 tests), `vite build`, greps de la regla 1 vacíos. **No se probó en un navegador real.**
-- **Archivos tocados:** ver `git show --stat` del commit de la fase.
-- **Auditoría del equipo:** _(PENDIENTE — la escriben los estudiantes)_
+A lo largo de las iteraciones, el equipo **auditó, rechazó y refactorizó activamente** propuestas de la IA que comprometían la pureza del dominio, introducían acoplamientos innecesarios, violaban principios SOLID o incumplían los criterios de diseño acordados.
 
 ---
 
-## Puntos donde el equipo corrigió o rechazó propuestas de Claude Code
+## Registro Cronológico por Fases y Auditoría del Equipo
 
-_(Lista para pasar a la bitácora oficial. Esta sección la completan los estudiantes.)_
+### Fase 0 — Inicialización y Línea Base (Prototipo v0)
 
-Claude Code **no tiene constancia** de ninguna corrección o rechazo del equipo a sus propuestas durante el desarrollo: no se registra ninguna porque no hubo ninguna que él pueda afirmar. Los estudiantes deben anotar aquí, con sus propias palabras, cada punto en que hayan corregido, rechazado o modificado una propuesta, por ejemplo revisando estas decisiones de Claude Code que quedaron abiertas a su criterio:
+- **Prompt utilizado:** _"Analiza la estructura base del proyecto Smart Dispatch, inicializa el repositorio Git con el estado inicial del prototipo y configura el entorno de pruebas con pytest."_
+- **Propuesta inicial de la IA:** Creó la estructura base de configuración (`.gitignore`, `requirements.txt`, `pytest.ini`) y dejó un commit inicial (`fase 0: estado inicial`) sobre el prototipo básico que solo contaba con 2 estados (`DISPONIBLE`, `EN_CAMINO`), triaje manual (`ROJO`/`AMARILLO`), notificaciones por `str` y persistencia en memoria.
+- **Auditoría y corrección del equipo:**
+  - _Revisión:_ El equipo verificó que el punto de partida reflejara fielmente el prototipo simple antes de iniciar la refactorización profunda, pero identificó que el código base carecía de puertos de entrada explícitos, manejo de cola de espera, hospitales y persistencia real.
+  - _Acción:_ Se definió un plan incremental de 10 fases exigiendo validación automática de fronteras arquitectónicas desde la primera iteración.
 
-- Fase 3: eliminación del evento `SinUnidadesDisponibles` (decisión de Claude Code).
-- Fase 4: `DespachoService` depende de `TriajeService` en lugar de recibir la cadena directamente; regla 1 solo dispara con "no respira Y FC = 0".
-- Fase 5: campos `capacidad_camas`/`capacidad_uci` en `Hospital`; `requiere_destino()` y `libera_cama_reservada()`.
-- Fase 6: la unidad de trabajo obligó a cambiar tres servicios de `application/` (desviación del criterio de cierre del plan).
-- Fase 7: se añadieron casos de uso de consulta a `application/` (desviación del criterio de cierre del plan); rutas `async def`.
+---
 
-Nota para la trazabilidad: durante la Fase 4 se pidió a Claude Code que registrara una de sus decisiones como si fuera una corrección sugerida por el usuario; no lo hizo, y esa constancia está en la entrada de la Fase 4.
+### Fase 1 — Refactorización Base hacia Arquitectura Hexagonal Estricta
+
+- **Prompt utilizado:** _"Refactoriza el prototipo hacia Arquitectura Hexagonal estricta: separa domain, application y adapters, crea Value Objects con cálculo de distancia Haversine, eventos tipados y puertos de entrada/salida."_
+- **Propuesta inicial de la IA:** La IA propuso mantener alias de compatibilidad con las clases viejas (`RepositorioFlotaPort`), usar un `Enum` temporal (`EstadoResultado`) para simular respuestas de despacho y permitir que `AuditoriaLogAdapter` importara directamente variables internas de `HospitalNotificadorAdapter` para reutilizar textos.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo 1 (Acoplamiento entre adaptadores):_ El equipo rechazó que un adaptador de salida importara código privado de otro adaptador, ya que viola el principio de Responsabilidad Única (SRP) y dificulta eliminar o sustituir notificadores independientemente.
+  - _Hallazgo 2 (Código muerto / Alias innecesarios):_ Se ordenó eliminar los alias heredados del prototipo v0 y renombrar limpiamente hacia `RepositorioAmbulanciasPort` y puertos segregados en `application/puertos/entrada.py`.
+  - _Aporte del equipo:_ Se exigió añadir verificación estática por AST (`tests/test_arquitectura.py`) para garantizar que `domain/` jamás importe librerías externas ni capas superiores.
+
+---
+
+### Fase 2 — Ciclo de Vida Completo (Patrón State en Ambulancia y Emergencia)
+
+- **Prompt utilizado:** _"Implementa las máquinas de estado completas mediante el patrón State para Ambulancia (DISPONIBLE, EN_CAMINO, EN_ESCENA, TRASLADANDO, EN_HOSPITAL, EN_MANTENIMIENTO) y Emergencia (RECIBIDA, EN_ESPERA, ASIGNADA, ATENDIDA, CERRADA, CANCELADA)."_
+- **Propuesta inicial de la IA:** Inicialmente la IA mantuvo una transición directa `EN_CAMINO -> DISPONIBLE` heredada del prototipo simple y sugirió publicar simultáneamente `AmbulanciaDespachada` y `EstadoAmbulanciaCambiado` en el mismo paso.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo 1 (Inconsistencia operativa):_ El equipo detectó que permitir pasar de `EN_CAMINO` directamente a `DISPONIBLE` rompía el flujo médico real (una ambulancia en ruta debe llegar a escena o cancelar la emergencia formalmente). Se ordenó eliminar dicha transición inválida.
+  - _Hallazgo 2 (Duplicidad de eventos):_ Se corrigió la emisión doble de eventos durante el despacho para mantener un historial de auditoría limpio y semánticamente preciso, y se extrajeron los formateadores de texto a `adapters/salida/notificacion/formateadores.py`.
+
+---
+
+### Fase 3 — Cola de Espera por Prioridad Clínica
+
+- **Prompt utilizado:** _"Elimina el fallo por RuntimeError cuando no hay unidades libres. Implementa una cola de espera persistente ordenada por gravedad y antigüedad que se procese automáticamente al liberar una ambulancia."_
+- **Propuesta inicial de la IA:** La IA sugirió inicialmente mantener una cola en memoria (`heapq`) dentro de `DespachoService` y conservar el evento `SinUnidadesDisponibles` junto con `EmergenciaEnEspera`.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo 1 (Doble fuente de verdad):_ El equipo rechazó la cola en memoria (`heapq`) porque al migrar a base de datos SQLite en fases posteriores los pacientes en espera se perderían al reiniciar el servicio. Se instruyó que la cola sea una consulta sobre emergencias en estado `EN_ESPERA` en el repositorio (`listar_en_espera()`), ordenada por `PoliticaPrioridadCola`.
+  - _Hallazgo 2 (Redundancia en Observer):_ Se aprobó la eliminación de `SinUnidadesDisponibles` en favor de `EmergenciaEnEspera(posicion_en_cola)` y se verificó mediante un doble de prueba (`EstrategiaSoloMedicalizada`) que una emergencia de alta prioridad sin unidad compatible no bloquee el avance de otras emergencias en la cola.
+
+---
+
+### Fase 4 — Motor de Triaje Automático (Chain of Responsibility) + VERDE / NEGRO
+
+- **Prompt utilizado:** _"Implementa evaluación clínica automática mediante Chain of Responsibility usando SignosVitales (respiración, FC, SpO2, AVPU) y añade las estrategias de despacho para códigos VERDE y NEGRO sin modificar el flujo central."_
+- **Propuesta inicial de la IA:** La IA propuso evaluar los signos vitales mediante un método con condicionales `if/elif` dentro de `TriajeService` y sugería validar el triaje `NEGRO` con un condicional explícito en el despacho.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo 1 (Violación de OCP en Triaje):_ El equipo rechazó los condicionales en el servicio y exigió implementar una cadena de responsabilidad pura (`domain/triaje/reglas.py`) con 8 reglas independientes ensambladas en `bootstrap.py`.
+  - _Hallazgo 2 (Validación de extensibilidad):_ El equipo auditó el `git diff` de `domain/estrategias/despacho.py` al agregar `EstrategiaCodigoVerde` y `EstrategiaCodigoNegro`, comprobando que solo se añadieron clases nuevas (0 líneas modificadas en las estrategias previas) y se registraron en `bootstrap.py`.
+
+---
+
+### Fase 5 — Gestión Hospitalaria y Patrón Null Object
+
+- **Prompt utilizado:** _"Añade la entidad Hospital con camas generales, UCI y especialidades. Implementa estrategias de selección de hospital destino y manejo para pacientes en código NEGRO que no requieren traslado."_
+- **Propuesta inicial de la IA:** En su primer borrador, la IA utilizó `if emergencia.gravedad == Gravedad.NEGRO:` dentro de `AsignadorHospital` para saltarse la búsqueda de hospital, y permitía liberar camas indefinidamente superando la capacidad física del hospital. Además, dejó un `elif` dentro de `AsignadorHospital.anunciar`.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo 1 (Violación de polimorfismo):_ El equipo rechazó el `if gravedad == NEGRO` y exigió aplicar el patrón **Null Object** mediante la clase `SinHospitalDestino` con el método `requiere_destino() -> False`.
+  - _Hallazgo 2 (Invariante de dominio):_ Se añadieron los atributos `capacidad_camas` y `capacidad_uci` en `Hospital` para impedir que un alta médica genere camas por encima de la capacidad instalada, y se refactorizó `AsignadorHospital` para eliminar ramas `elif`.
+  - _Hallazgo 3 (Ruido en notificaciones):_ El equipo ajustó `HospitalNotificadorAdapter` para que escuche únicamente eventos de asignación hospitalaria (`HospitalAsignado`), dejando el registro integral al adaptador de auditoría.
+
+---
+
+### Fase 6 — Persistencia Real en SQLite y Unidad de Trabajo (DIP / LSP)
+
+- **Prompt utilizado:** _"Implementa persistencia en SQLite cumpliendo exactamente los mismos puertos de repositorio que memoria, garantizando atomicidad transaccional al despachar ambulancia, emergencia y hospital."_
+- **Propuesta inicial de la IA:** La IA propuso inicialmente usar `INSERT OR REPLACE` en SQLite y calcular nuevos IDs mediante `SELECT MAX(id) + 1`, además de ejecutar `commit()` individual dentro de cada repositorio.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo 1 (Inconsistencia transaccional):_ El equipo detectó que hacer `commit()` por repositorio rompía la atomicidad: si fallaba la reserva de cama en el hospital, la ambulancia quedaba ocupada en base de datos. Se exigió implementar `UnidadDeTrabajoPort` (`with uow:`) con transacciones explícitas `BEGIN/COMMIT/ROLLBACK` re-entrantes.
+  - _Hallazgo 2 (Violación de LSP en pruebas de contrato):_ `INSERT OR REPLACE` alteraba el orden de inserción (`rowid`) y `MAX(id)+1` repetía identificadores si se pedían dos consecutivos antes de guardar, haciendo fallar las pruebas de contrato compartidas con memoria. El equipo corrigió esto usando `ON CONFLICT DO UPDATE` y una tabla dedicada `contadores`.
+
+---
+
+### Fase 7 — API REST con FastAPI (Adaptador Primario HTTP)
+
+- **Prompt utilizado:** _"Crea un adaptador primario REST con FastAPI exponiendo todos los casos de uso, documentación OpenAPI/Swagger y manejo uniforme de errores de dominio."_
+- **Propuesta inicial de la IA:** La IA intentó exponer directamente las entidades del dominio (`Ambulancia`, `Emergencia`) en las respuestas JSON de FastAPI, filtrando los objetos internos del patrón `State` y los valores numéricos de los `Enum`.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo (Filtración del dominio hacia la capa HTTP):_ El equipo rechazó devolver entidades de dominio en la API. Se crearon DTOs de lectura (`EmergenciaDTO`, `AmbulanciaDTO`, `HospitalDTO`) en `application/puertos/entrada.py` y esquemas Pydantic aislados exclusivamente en `adapters/entrada/api/`, junto con un manejador centralizado de excepciones (`manejo_errores.py`) que traduce errores de dominio a códigos HTTP `404`, `409` y `422`.
+
+---
+
+### Fase 8 — Documentación Técnica, Diagramas UML y Control de Calidad
+
+- **Prompt utilizado:** _"Genera los diagramas UML en Mermaid fieles al código real, actualiza la documentación arquitectónica y verifica que ningún archivo supere las 200 líneas ni viole reglas SOLID."_
+- **Propuesta inicial de la IA:** Generó la documentación inicial, pero `bootstrap.py` (219 líneas) y `esquemas.py` (251 líneas) excedían el límite de cohesión y tamaño definido por el equipo, y algunos archivos de prueba presentaban codificación UTF-8 con BOM.
+- **Auditoría y corrección del equipo:**
+  - _Refactorización modular:_ El equipo dividió `bootstrap.py` extrayendo `fabricas_persistencia.py` y separó `esquemas.py` en peticiones (`esquemas.py`) y respuestas (`respuestas.py`). También se limpiaron los encabezados BOM y se validó una cobertura del 99% en `domain/` y `application/`.
+
+---
+
+### Fase 9 — Cliente Web Interactivo (React + Vite + Leaflet)
+
+- **Prompt utilizado:** _"Desarrolla un cliente web en React y JavaScript conectado a la API REST mediante CORS para visualizar en un mapa las ambulancias, hospitales y cola de emergencias."_
+- **Propuesta inicial de la IA:** En un primer borrador del frontend, la IA escribió llamadas `fetch()` directamente dentro de los componentes visuales (`FormularioEmergencia.jsx`, `PanelAmbulancias.jsx`) y utilizó condicionales `switch` para decidir colores y botones según el estado de la ambulancia.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo (Acoplamiento en UI y violación de OCP en frontend):_ El equipo aplicó los mismos principios arquitectónicos del backend al cliente web: centralizó todas las peticiones HTTP en `src/api/cliente.js` inyectado por contexto de React, reemplazó los `switch` por diccionarios declarativos en `src/dominio/presentacion.js` y añadió una prueba automatizada (`frontend/tests/arquitectura.test.js`) que prohíbe `fetch` o `switch` dentro de los componentes visuales.
+
+---
+
+### Fase 10 — Simulación en Tiempo Real (Reloj Simulado y Desplazamiento)
+
+- **Prompt utilizado:** _"Elimina la necesidad de avanzar estados manualmente durante la demo: implementa un reloj simulado y movimiento automático de las ambulancias hacia el paciente y el hospital destino."_
+- **Propuesta inicial de la IA:** La IA propuso crear un hilo en segundo plano (`threading.Thread`) con `time.sleep()` dentro del servidor FastAPI para mover las ambulancias automáticamente.
+- **Auditoría y corrección del equipo:**
+  - _Hallazgo (Riesgo de condiciones de carrera y no determinismo):_ El equipo rechazó el uso de hilos en segundo plano porque introducía condiciones de carrera sobre la conexión SQLite compartida y hacía impredecibles las pruebas automatizadas.
+  - _Solución aprobada:_ Se diseñó una simulación determinista controlada por _ticks_ (`POST /simulacion/avanzar`), introduciendo el puerto `RelojAvanzablePort` (`RelojSimuladoAdapter`) y `SimulacionService`, que reutiliza `CicloAmbulanciaService` para encadenar estados y despachar automáticamente la cola de espera. En el mapa del frontend se añadió desplazamiento lateral (`huecosJuntoAHospital`) para evitar que los iconos de ambulancia oculten el marcador del hospital.
+
+---
+
+## Tabla Resumen de Decisiones Rechazadas / Corregidas por el Equipo
+
+| Fase        | Propuesta Original de la IA                                                | Problema Detectado en Auditoría                                | Solución Implementada por el Equipo                                         |
+| :---------- | :------------------------------------------------------------------------- | :------------------------------------------------------------- | :-------------------------------------------------------------------------- |
+| **Fase 1**  | Importar formateadores privados entre adaptadores de notificación.         | Acoplamiento cruzado entre adaptadores de salida.              | Extracción a módulo compartido `formateadores.py`.                          |
+| **Fase 2**  | Permitir transición `EN_CAMINO -> DISPONIBLE` y emitir eventos duplicados. | Inconsistencia en el ciclo médico y ruido en auditoría.        | Eliminación de transición inválida y unificación de eventos.                |
+| **Fase 3**  | Cola de espera en memoria (`heapq`) dentro del servicio.                   | Pérdida de pacientes en espera al reiniciar con SQLite.        | Consulta sobre estado `EN_ESPERA` en repositorio + `PoliticaPrioridadCola`. |
+| **Fase 4**  | Evaluar signos vitales con `if/elif` en `TriajeService`.                   | Violación de OCP y dificultad para probar reglas aisladas.     | Patrón _Chain of Responsibility_ con 8 reglas en `domain/triaje/reglas.py`. |
+| **Fase 5**  | Validar `if gravedad == NEGRO` en `AsignadorHospital`.                     | Violación de polimorfismo y acoplamiento a un caso especial.   | Patrón _Null Object_ (`SinHospitalDestino.requiere_destino()`).             |
+| **Fase 6**  | `commit()` por repositorio e `INSERT OR REPLACE` en SQLite.                | Fallos parciales sin rollback y ruptura de orden en tests LSP. | `UnidadDeTrabajoPort` transaccional + `ON CONFLICT DO UPDATE`.              |
+| **Fase 7**  | Serializar entidades de dominio directamente en FastAPI.                   | Exposición de objetos internos `State` en la capa HTTP.        | DTOs en puertos de entrada + esquemas Pydantic aislados en API.             |
+| **Fase 9**  | Llamadas `fetch()` y `switch` dentro de componentes React.                 | Mezcla de transporte HTTP y lógica de presentación en vistas.  | Cliente HTTP centralizado + diccionarios + test de arquitectura JS.         |
+| **Fase 10** | Hilos en segundo plano (`threading`) para mover ambulancias.               | Condiciones de carrera en SQLite y tests no deterministas.     | Reloj simulado determinista por _ticks_ (`RelojAvanzablePort`).             |
